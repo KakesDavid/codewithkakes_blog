@@ -76,10 +76,25 @@ export function getOptimizedCloudinaryUrl(
  */
 export async function getCloudinaryStatus(token?: string): Promise<CloudinaryStatus> {
   try {
-    const res = await fetch('/api/admin/media/status', {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    const json = await res.json();
+    let authToken = token;
+    if (!authToken && typeof window !== 'undefined') {
+      authToken = localStorage.getItem('cwk_admin_token') || undefined;
+    }
+
+    const headers: Record<string, string> = {};
+    if (authToken) {
+      headers['Authorization'] = authToken.startsWith('Bearer ') ? authToken : `Bearer ${authToken}`;
+    }
+
+    const res = await fetch('/api/admin/media/status', { headers });
+    const text = await res.text();
+    let json: any;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      return { configured: false, cloudName: null };
+    }
+
     if (json.success && json.data) {
       return json.data;
     }
@@ -104,16 +119,23 @@ export async function uploadToCloudinary(
     formData.append('upload_preset', uploadPreset);
 
     const response = await fetch(
-      `https://api.cloudinary.com/v1_1/${cloudNameOrToken}/image/upload`,
+      `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudNameOrToken)}/image/upload`,
       {
         method: 'POST',
         body: formData,
       }
     );
 
-    const data = await response.json();
+    const text = await response.text();
+    let data: any;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new Error(`Cloudinary returned non-JSON response (${response.status}): ${text.slice(0, 160)}`);
+    }
+
     if (!response.ok) {
-      throw new Error(data.error?.message || 'Cloudinary upload failed.');
+      throw new Error(data.error?.message || `Cloudinary direct upload failed (${response.status})`);
     }
 
     return {
@@ -131,11 +153,16 @@ export async function uploadToCloudinary(
     reader.readAsDataURL(file);
   });
 
+  let authToken = cloudNameOrToken;
+  if (!authToken && typeof window !== 'undefined') {
+    authToken = localStorage.getItem('cwk_admin_token') || undefined;
+  }
+
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
-  if (cloudNameOrToken) {
-    headers['Authorization'] = `Bearer ${cloudNameOrToken}`;
+  if (authToken) {
+    headers['Authorization'] = authToken.startsWith('Bearer ') ? authToken : `Bearer ${authToken}`;
   }
 
   const response = await fetch('/api/admin/media/upload', {
@@ -147,10 +174,22 @@ export async function uploadToCloudinary(
     }),
   });
 
-  const json = await response.json();
+  const text = await response.text();
+  let json: any;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error(
+      `Server media upload failed (${response.status}). ${
+        response.status === 413
+          ? 'Image file size is too large (maximum 20MB).'
+          : text.slice(0, 160)
+      }`
+    );
+  }
 
   if (!response.ok || !json.success) {
-    throw new Error(json.error || 'Failed to upload image through server media endpoint.');
+    throw new Error(json.error || `Failed to upload image through server media endpoint (HTTP ${response.status}).`);
   }
 
   return json.data;

@@ -50,16 +50,14 @@ import {
 interface BlockEditorProps {
   blocks: ContentBlock[];
   onChange: (blocks: ContentBlock[]) => void;
-  cloudinaryConfig: CloudinaryConfig;
-  onOpenSettings?: () => void;
+  token?: string;
   sampleMedia?: { name: string; url: string }[];
 }
 
 export const BlockEditor: React.FC<BlockEditorProps> = ({
   blocks,
   onChange,
-  cloudinaryConfig,
-  onOpenSettings,
+  token,
   sampleMedia = [],
 }) => {
   const [activeTab, setActiveTab] = useState<'edit' | 'preview'>('edit');
@@ -138,28 +136,20 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!cloudinaryConfig.cloudName || !cloudinaryConfig.uploadPreset) {
-      setUploadError('Please configure your Cloudinary Cloud Name and Upload Preset in Settings before uploading.');
-      if (onOpenSettings) onOpenSettings();
-      return;
-    }
-
     setUploadingBlockId(blockId);
     setUploadError(null);
 
     try {
-      const res = await uploadToCloudinary(
-        file,
-        cloudinaryConfig.cloudName,
-        cloudinaryConfig.uploadPreset
-      );
+      const res = await uploadToCloudinary(file, token);
       updateBlock(blockId, (b) => ({
         ...b,
         url: res.secure_url,
         alt: (b as ImageBlockData).alt || file.name.replace(/\.[^/.]+$/, ''),
       }));
     } catch (err: any) {
-      setUploadError(err.message || 'Image upload failed. Please check Cloudinary configuration.');
+      setUploadError(
+        err.message || 'Cloudinary upload failed. Please verify CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET in project Secrets.'
+      );
     } finally {
       setUploadingBlockId(null);
       e.target.value = '';

@@ -193,7 +193,7 @@ export async function generateTechBrief(topic: string) {
     ],
     status: 'published',
     is_featured: true,
-    views: 4892,
+    views: 0,
     read_time: '6 min read',
     seo_title: 'Building Enterprise Next.js Apps with Gemini - CodeWithKakes',
     seo_description: 'A practical guide to building enterprise web applications with Gemini AI streaming and Next.js.',
@@ -240,7 +240,7 @@ Investing 30 minutes in mastering your tooling compounds across thousands of eng
     ],
     status: 'published',
     is_featured: false,
-    views: 3120,
+    views: 0,
     read_time: '5 min read',
     seo_title: '15 Best Developer Tools in 2026 - CodeWithKakes',
     seo_description: 'Discover the top 15 developer tools that increase programming velocity and productivity.',
@@ -288,7 +288,7 @@ export function verifySecurityToken(header: string | undefined): boolean {
     ],
     status: 'published',
     is_featured: false,
-    views: 2940,
+    views: 0,
     read_time: '7 min read',
     seo_title: 'Top Cybersecurity Tools for Developers - CodeWithKakes',
     seo_description: 'Protect your applications with these essential cybersecurity scanning and testing tools.',
@@ -339,7 +339,7 @@ By appending \`f_auto,q_auto\`, Cloudinary selects the optimal image format (AVI
     ],
     status: 'published',
     is_featured: false,
-    views: 2450,
+    views: 0,
     read_time: '8 min read',
     seo_title: 'Multimodal AI Pipelines Tutorial - CodeWithKakes',
     seo_description: 'Build production image processing pipelines with Cloudinary and multimodal AI.',
@@ -349,27 +349,10 @@ By appending \`f_auto,q_auto\`, Cloudinary selects the optimal image format (AVI
   },
 ];
 
-// Seed Firestore if categories/articles are missing
+// Seed Firestore if categories/articles are missing (Internal helper, not called automatically)
 export async function seedFirestoreIfEmpty(): Promise<void> {
-  try {
-    const catSnap = await getDocs(collection(db, 'categories'));
-    if (catSnap.empty) {
-      console.log('Seeding initial categories to Firestore...');
-      for (const cat of INITIAL_CATEGORIES) {
-        await setDoc(doc(db, 'categories', cat.id), cat);
-      }
-    }
-
-    const artSnap = await getDocs(collection(db, 'articles'));
-    if (artSnap.empty) {
-      console.log('Seeding initial articles to Firestore...');
-      for (const art of INITIAL_ARTICLES) {
-        await setDoc(doc(db, 'articles', art.id), art);
-      }
-    }
-  } catch (error) {
-    console.warn('Note: Firestore initial seed deferred until authenticated admin or existing records:', error);
-  }
+  // Automatic seeding disabled to ensure permanent deletion and user data integrity
+  return;
 }
 
 // 4. Firestore Query Functions
@@ -392,11 +375,6 @@ export async function getArticlesFromFirestore(params?: {
       ...(d.data() as Omit<Article, 'id'>),
     }));
 
-    if (list.length === 0) {
-      // Fallback to initial articles for smooth instant preview
-      list = INITIAL_ARTICLES;
-    }
-
     if (params?.categorySlug) {
       const slug = params.categorySlug.toLowerCase();
       list = list.filter((a) => a.category?.slug?.toLowerCase() === slug);
@@ -416,8 +394,7 @@ export async function getArticleBySlugFromFirestore(slug: string): Promise<Artic
       const d = snap.docs[0];
       return { id: d.id, ...(d.data() as Omit<Article, 'id'>) };
     }
-    // Check initial dataset fallback
-    return INITIAL_ARTICLES.find((a) => a.slug === slug || a.id === slug);
+    return undefined;
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, `articles/slug-${slug}`);
   }
@@ -425,11 +402,11 @@ export async function getArticleBySlugFromFirestore(slug: string): Promise<Artic
 
 export async function getCategoriesFromFirestore(): Promise<Category[]> {
   try {
-    const snap = await getDocs(collection(db, 'categories'));
-    if (!snap.empty) {
-      return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Category, 'id'>) }));
+    const snapshot = await getDocs(collection(db, 'categories'));
+    if (!snapshot.empty) {
+      return snapshot.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Category, 'id'>) }));
     }
-    return INITIAL_CATEGORIES;
+    return [];
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'categories');
   }

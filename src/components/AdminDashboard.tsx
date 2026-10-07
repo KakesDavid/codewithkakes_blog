@@ -28,19 +28,11 @@ import {
   Quote,
   Link as LinkIcon,
   Upload,
-  Sparkles,
 } from 'lucide-react';
 import { Article, Category, Tag, NewsletterSubscriber, DashboardStats, User, ContentBlock } from '../types/blog';
 import { api } from '../services/api';
 import { AnalyticsSummary } from '../services/analytics';
 import { resetCookieConsent, CURRENT_CONSENT_VERSION } from '../utils/cookieConsent';
-import {
-  isCloudinaryUrl,
-  uploadToCloudinary,
-  getSavedCloudinaryConfig,
-  saveCloudinaryConfig,
-  getOptimizedCloudinaryUrl,
-} from '../services/cloudinary';
 import { DashboardStatsSkeleton, TableSkeleton } from './common/Skeletons';
 import { EmptyState } from './common/EmptyState';
 import { ErrorState } from './common/ErrorState';
@@ -50,6 +42,7 @@ import {
   serializeBlocksToContent,
   generateBlockId,
 } from '../utils/contentBlocks';
+import { getSavedCloudinaryConfig, CloudinaryConfig, getCloudinaryStatus, CloudinaryStatus, uploadToCloudinary } from '../services/cloudinary';
 
 interface AdminDashboardProps {
   onNavigate: (path: string) => void;
@@ -109,13 +102,37 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [formSeoTitle, setFormSeoTitle] = useState('');
   const [formSeoDescription, setFormSeoDescription] = useState('');
 
-  // Cloudinary State
-  const [cloudinaryConfig, setCloudinaryConfig] = useState(() => getSavedCloudinaryConfig());
-  const [uploadingCloudinary, setUploadingCloudinary] = useState(false);
-
   // Filter and Error States
   const [adminError, setAdminError] = useState<string | null>(null);
   const [articleFilter, setArticleFilter] = useState<'all' | 'published' | 'draft'>('all');
+
+  // Cloudinary State
+  const [cloudinaryStatus, setCloudinaryStatus] = useState<CloudinaryStatus | null>(null);
+  const [uploadingFeatured, setUploadingFeatured] = useState(false);
+
+  const handleFeaturedImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingFeatured(true);
+    setFeedback(null);
+    try {
+      const res = await uploadToCloudinary(file, token);
+      setFormImage(res.secure_url);
+      setFeedback({
+        type: 'success',
+        message: 'Featured image uploaded to Cloudinary successfully!',
+      });
+    } catch (err: any) {
+      setFeedback({
+        type: 'error',
+        message: err.message || 'Failed to upload featured image to Cloudinary.',
+      });
+    } finally {
+      setUploadingFeatured(false);
+      e.target.value = '';
+    }
+  };
 
   // Category & Tag Creation Form State
   const [newCatName, setNewCatName] = useState('');
@@ -138,6 +155,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setAllTags(tagsData);
       setSubscribers(subsData);
       setAnalyticsSummary(analyticsData);
+      getCloudinaryStatus(token).then(setCloudinaryStatus).catch(() => {});
     } catch (err: any) {
       console.error('Failed to load admin data:', err);
       setAdminError(err.message || 'We could not load administrative records. Please try again.');
@@ -237,51 +255,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setFormSeoTitle(art.seo_title || '');
     setFormSeoDescription(art.seo_description || '');
     setActiveSection('editor');
-  };
-
-  // Cloudinary Direct File Upload
-  const handleCloudinaryFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!cloudinaryConfig.cloudName || !cloudinaryConfig.uploadPreset) {
-      setActiveSection('settings');
-      setFeedback({
-        type: 'error',
-        message: 'Please set your Cloudinary Cloud Name and Upload Preset in Settings before uploading.',
-      });
-      return;
-    }
-
-    setUploadingCloudinary(true);
-    setFeedback(null);
-    try {
-      const res = await uploadToCloudinary(file, cloudinaryConfig.cloudName, cloudinaryConfig.uploadPreset);
-      setFormImage(res.secure_url);
-      setFeedback({
-        type: 'success',
-        message: 'Image uploaded to Cloudinary successfully!',
-      });
-    } catch (err: any) {
-      setFeedback({
-        type: 'error',
-        message: err.message || 'Cloudinary upload failed.',
-      });
-    } finally {
-      setUploadingCloudinary(false);
-      e.target.value = '';
-    }
-  };
-
-  // Save Cloudinary Configuration
-  const handleSaveCloudinaryConfig = (name: string, preset: string) => {
-    const updated = { cloudName: name.trim(), uploadPreset: preset.trim() };
-    setCloudinaryConfig(updated);
-    saveCloudinaryConfig(updated);
-    setFeedback({
-      type: 'success',
-      message: 'Cloudinary configuration saved successfully!',
-    });
   };
 
   // Save Article (Draft or Publish)
@@ -887,9 +860,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <BlockEditor
                   blocks={formBlocks}
                   onChange={setFormBlocks}
-                  cloudinaryConfig={cloudinaryConfig}
-                  onOpenSettings={() => setActiveSection('settings')}
                   sampleMedia={SAMPLE_MEDIA}
+                  token={token}
                 />
               </div>
 
@@ -949,40 +921,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                     Featured Image URL
                   </label>
-                  {isCloudinaryUrl(formImage) && (
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-[10px] font-semibold border border-blue-200 dark:border-blue-800">
-                      <Sparkles className="w-2.5 h-2.5" /> Cloudinary CDN
-                    </span>
-                  )}
-                </div>
-
-                {/* Cloudinary Upload Action */}
-                <div className="mb-2 flex items-center gap-2">
-                  <label className="flex-1 flex items-center justify-center gap-2 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/40 dark:hover:bg-blue-900/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 rounded-lg text-xs font-semibold cursor-pointer transition-colors shadow-2xs">
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 rounded-lg text-xs font-semibold cursor-pointer transition-colors shadow-2xs">
                     <Upload className="w-3.5 h-3.5" />
-                    <span>{uploadingCloudinary ? 'Uploading to Cloudinary...' : 'Upload Image to Cloudinary'}</span>
+                    <span>{uploadingFeatured ? 'Uploading...' : 'Upload Image'}</span>
                     <input
                       type="file"
                       accept="image/*"
-                      onChange={handleCloudinaryFileUpload}
-                      disabled={uploadingCloudinary}
+                      disabled={uploadingFeatured}
+                      onChange={handleFeaturedImageUpload}
                       className="hidden"
                     />
                   </label>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveSection('settings')}
-                    className="p-1.5 text-slate-400 hover:text-slate-750 dark:hover:text-slate-200 border rounded-lg hover:border-slate-300 cursor-pointer text-xs"
-                    title="Cloudinary Settings"
-                  >
-                    <Settings className="w-3.5 h-3.5" />
-                  </button>
                 </div>
 
                 <input
                   type="text"
-                  placeholder="https://res.cloudinary.com/... or paste image URL"
+                  placeholder="Paste image URL here"
                   value={formImage}
                   onChange={(e) => setFormImage(e.target.value)}
                   className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white mb-2"
@@ -1227,71 +1181,39 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs space-y-6">
           <div>
             <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-              Publication Settings & Cloudinary
+              Publication Settings & Privacy
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Configure Cloudinary media storage, database sync, and SEO protocols.
+              Manage database sync, SEO protocols, and privacy compliance.
             </p>
           </div>
 
-          {/* Cloudinary Integration Card */}
-          <div className="p-4 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/50 dark:bg-blue-950/20 space-y-3">
+          {/* Cloudinary Integration Status Card */}
+          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850/40 space-y-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-blue-600" />
-                <span className="text-xs font-bold text-slate-900 dark:text-white">
-                  Cloudinary Image Storage
-                </span>
-              </div>
-              <span className={`text-[10px] font-semibold px-2 py-0.5 rounded ${
-                cloudinaryConfig.cloudName && cloudinaryConfig.uploadPreset
-                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-              }`}>
-                {cloudinaryConfig.cloudName && cloudinaryConfig.uploadPreset ? 'Connected' : 'Action Required'}
+              <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <ImageIcon className="w-4 h-4 text-blue-600" />
+                <span>Cloudinary Media CDN Storage</span>
+              </span>
+              <span
+                className={`text-[10px] font-semibold px-2 py-0.5 rounded ${
+                  cloudinaryStatus?.configured
+                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                }`}
+              >
+                {cloudinaryStatus?.configured
+                  ? `Active (${cloudinaryStatus.cloudName})`
+                  : 'Configuration Needed'}
               </span>
             </div>
-
-            <p className="text-xs text-slate-600 dark:text-slate-400">
-              Enter your Cloudinary details below to upload images directly from the article editor into Cloudinary with automated format and compression optimizations.
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              To enable server-side signed media uploads directly to Cloudinary, add your Cloudinary credentials as environment variables in AI Studio Secrets:
             </p>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div>
-                <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 block mb-1">
-                  Cloudinary Cloud Name
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. codewithkakes"
-                  value={cloudinaryConfig.cloudName}
-                  onChange={(e) => setCloudinaryConfig({ ...cloudinaryConfig, cloudName: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 block mb-1">
-                  Unsigned Upload Preset
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. blog_uploads"
-                  value={cloudinaryConfig.uploadPreset}
-                  onChange={(e) => setCloudinaryConfig({ ...cloudinaryConfig, uploadPreset: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-slate-900 dark:text-white"
-                />
-              </div>
-            </div>
-
-            <div className="pt-2 flex justify-end">
-              <button
-                type="button"
-                onClick={() => handleSaveCloudinaryConfig(cloudinaryConfig.cloudName, cloudinaryConfig.uploadPreset)}
-                className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer"
-              >
-                Save Cloudinary Settings
-              </button>
+            <div className="bg-slate-900 text-slate-200 p-3 rounded-lg font-mono text-[11px] space-y-1 overflow-x-auto select-all">
+              <div><span className="text-blue-400">CLOUDINARY_CLOUD_NAME</span>="your_cloud_name"</div>
+              <div><span className="text-blue-400">CLOUDINARY_API_KEY</span>="your_api_key"</div>
+              <div><span className="text-blue-400">CLOUDINARY_API_SECRET</span>="your_api_secret"</div>
             </div>
           </div>
 

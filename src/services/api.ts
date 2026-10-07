@@ -89,8 +89,8 @@ export const api = {
 
       return { data: articles, total };
     } catch (err) {
-      console.warn('Falling back to local articles dataset due to error:', err);
-      return { data: INITIAL_ARTICLES, total: INITIAL_ARTICLES.length };
+      console.warn('Firestore articles fetch error:', err);
+      return { data: [], total: 0 };
     }
   },
 
@@ -133,19 +133,13 @@ export const api = {
   }> {
     try {
       return await getAnalyticsStatsFromFirestore();
-    } catch {
-      const articles = await getArticlesFromFirestore({ status: 'published' });
-      const totalViews = articles.reduce((acc, a) => acc + (a.views || 0), 0);
+    } catch (err) {
+      console.warn('Failed to fetch real analytics stats:', err);
       return {
-        total_page_views: totalViews,
-        unique_visitors: totalViews > 0 ? Math.ceil(totalViews * 0.7) : 0,
-        total_article_views: totalViews,
-        popular_articles: articles.slice(0, 5).map((a) => ({
-          id: a.id,
-          title: a.title,
-          slug: a.slug,
-          views: a.views || 0,
-        })),
+        total_page_views: 0,
+        unique_visitors: 0,
+        total_article_views: 0,
+        popular_articles: [],
         recent_page_views: [],
       };
     }

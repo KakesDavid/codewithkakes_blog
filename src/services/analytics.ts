@@ -12,8 +12,27 @@
 import { hasConsentedToAnalytics, getOrCreateAnonymousSessionId } from '../utils/cookieConsent';
 import { api } from './api';
 
-// In-memory set of viewed articles during current session to prevent duplicate view increments
-const sessionViewedArticles = new Set<string>();
+// Persist viewed articles in localStorage to prevent inflation on re-entry/refresh
+const STORAGE_KEY_VIEWED = 'cwk_viewed_articles';
+
+function getPersistentViewedArticles(): Set<string> {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY_VIEWED);
+    return saved ? new Set(JSON.parse(saved)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function savePersistentViewedArticle(slug: string): void {
+  try {
+    const viewed = getPersistentViewedArticles();
+    viewed.add(slug);
+    localStorage.setItem(STORAGE_KEY_VIEWED, JSON.stringify(Array.from(viewed)));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export interface PageViewEvent {
   path: string;
@@ -31,6 +50,28 @@ export interface AnalyticsSummary {
   recent_page_views: PageViewEvent[];
 }
 
+// Deduplicate general page views to prevent inflation on rapid refresh
+const STORAGE_KEY_SESSIONS = 'cwk_tracked_paths';
+
+function getTrackedPaths(): Set<string> {
+  try {
+    const saved = sessionStorage.getItem(STORAGE_KEY_SESSIONS);
+    return saved ? new Set(JSON.parse(saved)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function saveTrackedPath(path: string): void {
+  try {
+    const tracked = getTrackedPaths();
+    tracked.add(path);
+    sessionStorage.setItem(STORAGE_KEY_SESSIONS, JSON.stringify(Array.from(tracked)));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 /**
  * Record a page view if user has given analytics cookie consent
  */
@@ -39,6 +80,13 @@ export async function recordPageView(path: string, articleSlug?: string): Promis
   if (!hasConsentedToAnalytics()) {
     return false;
   }
+
+  // Deduplication guard for the current session
+  const tracked = getTrackedPaths();
+  if (tracked.has(path)) {
+    return false;
+  }
+  saveTrackedPath(path);
 
   const sessionId = getOrCreateAnonymousSessionId();
   const referrer = typeof document !== 'undefined' ? document.referrer || undefined : undefined;
@@ -72,17 +120,18 @@ export async function recordPageView(path: string, articleSlug?: string): Promis
 }
 
 /**
- * Record an intentional article view with debounce and deduplication
+ * Record an intentional article view with debounce and persistent deduplication
  */
 export async function recordArticleViewWithConsent(slug: string): Promise<number> {
   if (!slug) return 0;
 
-  // Deduplication guard: Check if already viewed in this browser session
-  if (sessionViewedArticles.has(slug)) {
+  // Deduplication guard: Check if already viewed in this browser (persistent)
+  const viewed = getPersistentViewedArticles();
+  if (viewed.has(slug)) {
     return 0;
   }
 
-  sessionViewedArticles.add(slug);
+  savePersistentViewedArticle(slug);
 
   try {
     // Increment view count in database

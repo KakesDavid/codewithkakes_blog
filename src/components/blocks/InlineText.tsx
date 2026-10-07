@@ -71,7 +71,7 @@ export const InlineText: React.FC<InlineTextProps> = ({ text }) => {
             {linkMatch[1]}
           </a>
         ) : (
-          linkMatch[1]
+          <React.Fragment key={key++}>{linkMatch[1]}</React.Fragment>
         )
       );
       remaining = remaining.slice(linkMatch[0].length);
@@ -81,13 +81,13 @@ export const InlineText: React.FC<InlineTextProps> = ({ text }) => {
     // Next delimiter
     const nextSpecial = remaining.search(/[`*_\[]/);
     if (nextSpecial === -1) {
-      tokens.push(remaining);
+      tokens.push(<React.Fragment key={key++}>{remaining}</React.Fragment>);
       break;
     } else if (nextSpecial === 0) {
-      tokens.push(remaining[0]);
+      tokens.push(<React.Fragment key={key++}>{remaining[0]}</React.Fragment>);
       remaining = remaining.slice(1);
     } else {
-      tokens.push(remaining.slice(0, nextSpecial));
+      tokens.push(<React.Fragment key={key++}>{remaining.slice(0, nextSpecial)}</React.Fragment>);
       remaining = remaining.slice(nextSpecial);
     }
   }

@@ -41,7 +41,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <header className="sticky top-0 z-50 w-full bg-white/95 dark:bg-slate-950/95 backdrop-blur-md transition-colors border-b border-slate-100 dark:border-slate-800 shadow-sm">
       {/* 1. Top Utility Header */}
-      <div className="border-b border-slate-100 dark:border-slate-800/80 text-xs w-full overflow-hidden">
+      <div className="hidden sm:block border-b border-slate-100 dark:border-slate-800/80 text-xs w-full overflow-hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-8 flex items-center justify-between">
           <div className="text-slate-500 dark:text-slate-400 font-medium tracking-wide text-[11px] sm:text-xs truncate">
             Build · Learn · Grow
@@ -125,8 +125,9 @@ export const Navbar: React.FC<NavbarProps> = ({
       </div>
 
       {/* 2. Main Navigation Bar */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
-        <div className="flex items-center justify-between gap-4">
+      <div className="w-full bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-b border-slate-100 dark:border-slate-800">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
+          <div className="flex items-center justify-between gap-4">
           <button
             onClick={() => onNavigate('/')}
             className="flex items-center text-left focus:outline-none cursor-pointer"
@@ -186,7 +187,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onChange={(e) => onSearchChange(e.target.value)}
                   onFocus={() => setSearchFocused(true)}
                   onBlur={() => setTimeout(() => setSearchFocused(false), 200)}
-                  className="pl-9 pr-3 py-1.5 text-xs sm:text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-md w-36 sm:w-52 md:w-60 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 text-slate-900 dark:text-white placeholder:text-slate-400 transition-all"
+                  className="pl-9 pr-3 py-1.5 text-xs sm:text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-md w-28 xs:w-36 sm:w-52 md:w-60 max-w-full focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 text-slate-900 dark:text-white placeholder:text-slate-400 transition-all"
                 />
                 {searchQuery && (
                   <button
@@ -261,7 +262,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {mobileMenuOpen && (
-          <div className="lg:hidden mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 pb-2 space-y-1">
+          <div className="lg:hidden mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 pb-3 space-y-1 max-h-[70vh] overflow-y-auto px-1">
             <button
               onClick={() => {
                 onNavigate('/');
@@ -312,6 +313,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         )}
       </div>
-    </header>
-  );
+    </div>
+  </header>
+);
 };

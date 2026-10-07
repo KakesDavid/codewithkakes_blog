@@ -77,7 +77,7 @@ export const Footer: React.FC<FooterProps> = ({
           <div>
             © 2026 CodeWithKakes. All rights reserved.
           </div>
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-5 gap-y-2">
             <button onClick={() => onNavigate('/')} className="hover:text-blue-600 transition-colors cursor-pointer">Home</button>
             <button onClick={onOpenCookieSettings} className="hover:text-blue-600 transition-colors cursor-pointer">Cookie Settings</button>
             <a href="/sitemap.xml" target="_blank" className="hover:text-blue-600 transition-colors">Sitemap</a>

@@ -314,30 +314,28 @@ export default function App() {
       {/* Dynamic SEO Meta & Structured Data (Phase 12 & 13) */}
       <SEO {...seoConfig} />
 
-      <div className="w-full">
-        {/* 1. Global Navigation Bar */}
-        <Navbar
-          categories={categories}
-          activeCategorySlug={currentCategorySlug}
-          isHomeActive={router.route === 'home'}
-          onNavigate={router.navigate}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          isDark={isDark}
-          onToggleTheme={toggleTheme}
-          onOpenSubscribe={() => setIsSubscribeOpen(true)}
-          searchResults={instantSearchResults}
-        />
+      <Navbar
+        categories={categories}
+        activeCategorySlug={currentCategorySlug}
+        isHomeActive={router.route === 'home'}
+        onNavigate={router.navigate}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
+        onOpenSubscribe={() => setIsSubscribeOpen(true)}
+        searchResults={instantSearchResults}
+      />
 
-        {/* 2. Top Banner Advertisement (Phase 15: Reusable AdSlot) */}
-        {!router.route.startsWith('admin') && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
-            <AdSlot type="top-banner" />
-          </div>
-        )}
+      {/* 2. Top Banner Advertisement (Phase 15: Reusable AdSlot) */}
+      {!router.route.startsWith('admin') && (
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full mt-4">
+          <AdSlot type="top-banner" />
+        </div>
+      )}
 
-        {/* 3. Main Content Area */}
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
+      {/* 3. Main Content Area */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full py-6">
           {/* A. ADMIN LOGIN */}
           {router.route === 'admin-login' && (
             <AdminLogin
@@ -492,7 +490,6 @@ export default function App() {
             )
           )}
         </main>
-      </div>
 
       {/* 4. Global Footer */}
       <Footer

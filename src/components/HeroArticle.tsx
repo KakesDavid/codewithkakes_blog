@@ -93,7 +93,7 @@ export const HeroArticle: React.FC<HeroArticleProps> = ({ article, onNavigate })
                 }}
               />
             </div>
-            <div className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 font-medium">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-700 dark:text-slate-300 font-medium">
               <span className="font-semibold text-slate-900 dark:text-slate-100">
                 {article.author.name}
               </span>
