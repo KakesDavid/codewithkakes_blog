@@ -287,7 +287,7 @@ export const api = {
         name: cur.displayName || 'Admin Kakes',
         email: cur.email || 'codewithkakes@gmail.com',
         role: 'admin',
-        avatar: cur.photoURL || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=256&q=80',
+        avatar: cur.photoURL || '/kakes_david.jpeg',
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
@@ -297,7 +297,7 @@ export const api = {
       name: 'Kakes David',
       email: 'codewithkakes@gmail.com',
       role: 'admin',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=256&q=80',
+      avatar: '/kakes_david.jpeg',
       created_at: '2026-01-01T00:00:00.000Z',
       updated_at: '2026-01-01T00:00:00.000Z',
     };

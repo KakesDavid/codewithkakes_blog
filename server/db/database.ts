@@ -69,7 +69,7 @@ export class RelationalDatabase {
       this.data.users.find((u) => u.id === article.author_id) || {
         id: 'usr-default',
         name: 'Editorial Team',
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=256&q=80',
+        avatar: '/kakes_david.jpeg',
         role: 'author' as const,
       };
 
@@ -302,9 +302,11 @@ export class RelationalDatabase {
       counter++;
     }
 
-    // Verify category exists
-    const categoryExists = this.data.categories.some((c) => c.id === data.category_id);
-    const category_id = categoryExists ? data.category_id : this.data.categories[0].id;
+    // Verify category exists by ID or slug
+    const matchedCategory = this.data.categories.find(
+      (c) => c.id === data.category_id || c.slug === data.category_id || c.id === `cat-${data.category_id}`
+    );
+    const category_id = matchedCategory ? matchedCategory.id : this.data.categories[0].id;
 
     const now = new Date().toISOString();
     const isPublished = data.status === 'published';

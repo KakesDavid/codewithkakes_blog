@@ -145,7 +145,7 @@ export default function App() {
           name: user.displayName || 'Admin',
           email: user.email || 'codewithkakes@gmail.com',
           role: 'admin',
-          avatar: user.photoURL || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
+          avatar: user.photoURL || '/kakes_david.jpeg',
         };
         
         setAdminToken(token);
@@ -279,38 +279,72 @@ export default function App() {
     router.navigate('/');
   };
 
-  // Determine SEO metadata
+  // Determine SEO metadata according to production specification
   const seoConfig = useMemo(() => {
-    if (router.route === 'article' && currentArticle) {
+    if (router.route === 'article') {
+      if (currentArticle) {
+        return {
+          article: currentArticle,
+          canonicalUrl: `/blog/${currentArticle.slug}`,
+          robots: currentArticle.status === 'published' ? 'index, follow' : 'noindex, nofollow',
+        };
+      }
       return {
-        title: currentArticle.seo_title || currentArticle.title,
-        description: currentArticle.seo_description || currentArticle.excerpt,
-        image: currentArticle.featured_image,
-        article: currentArticle,
-        type: 'article' as const,
+        title: 'Page Not Found | CodeWithKakes',
+        description: 'The requested article could not be found or has been moved.',
+        robots: 'noindex, nofollow',
       };
     }
-    if (router.route === 'category' && currentCategory) {
+
+    if (router.route === 'category') {
+      if (currentCategory) {
+        const categoryArticleCount = articles.filter(
+          (a) => a.category_id === currentCategory.id && a.status === 'published'
+        ).length;
+
+        return {
+          category: currentCategory,
+          canonicalUrl: `/category/${currentCategory.slug}`,
+          robots: categoryArticleCount > 0 ? 'index, follow' : 'noindex, follow',
+        };
+      }
       return {
-        title: `${currentCategory.name} - CodeWithKakes`,
-        description: currentCategory.description,
+        title: 'Category Not Found | CodeWithKakes',
+        description: 'The requested category could not be found.',
+        robots: 'noindex, nofollow',
       };
     }
+
     if (router.route === 'search') {
       return {
-        title: searchPageQuery ? `Search: "${searchPageQuery}"` : 'Search Articles',
-        description: 'Search technology tutorials and software engineering insights.',
+        title: 'Search | CodeWithKakes',
+        description: 'Search technology articles, tutorials, and developer resources on CodeWithKakes.',
+        canonicalUrl: '/search',
+        robots: 'noindex, follow',
       };
     }
+
+    if (router.route.startsWith('admin')) {
+      return {
+        title: 'Admin Dashboard | CodeWithKakes',
+        description: 'CodeWithKakes publication administration console.',
+        canonicalUrl: '/admin',
+        robots: 'noindex, nofollow',
+      };
+    }
+
+    // Homepage
     return {
-      title: 'CodeWithKakes - Tech Publication',
+      title: 'CodeWithKakes — AI, Technology & Developer Resources',
       description:
-        'CodeWithKakes - Modern technology publication covering AI, Developer Tools, Cybersecurity, Tutorials, and Resources.',
+        'CodeWithKakes is a technology publication covering AI, software development, cybersecurity, cloud, developer tools, tutorials, and practical technology resources.',
+      canonicalUrl: '/',
+      robots: 'index, follow',
     };
-  }, [router.route, currentArticle, currentCategory, searchPageQuery]);
+  }, [router.route, currentArticle, currentCategory, articles]);
 
   return (
-    <div className="min-h-screen bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors font-sans antialiased selection:bg-blue-600 selection:text-white flex flex-col justify-between w-full">
+    <div className="min-h-screen bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors font-sans antialiased selection:bg-blue-600 selection:text-white flex flex-col justify-between w-full pt-[68px] sm:pt-[100px]">
       {/* Dynamic SEO Meta & Structured Data (Phase 12 & 13) */}
       <SEO {...seoConfig} />
 

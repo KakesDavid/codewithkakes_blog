@@ -30,30 +30,30 @@ export const ArticleListView: React.FC<ArticleListViewProps> = ({
   return (
     <div className="w-full space-y-6 animate-fade-in">
       {/* Header Banner */}
-      <div className="pb-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="pb-4 border-b border-slate-100 dark:border-neutral-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <button
             onClick={() => onNavigate('/')}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 mb-2 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-blue-600 dark:text-neutral-400 dark:hover:text-red-400 mb-2 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>All Articles</span>
           </button>
 
           <div className="flex items-center gap-2">
-            <span className="w-1.5 h-6 bg-blue-600 rounded-full inline-block" />
+            <span className="w-1.5 h-6 bg-blue-600 dark:bg-red-600 rounded-full inline-block" />
             <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
               {title}
             </h1>
             {!loading && categoryExists && (
-              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-neutral-900 text-slate-600 dark:text-neutral-300">
                 {articles.length}
               </span>
             )}
           </div>
 
           {subtitle && (
-            <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-neutral-400">
               {subtitle}
             </p>
           )}
@@ -62,7 +62,7 @@ export const ArticleListView: React.FC<ArticleListViewProps> = ({
         {searchQuery && (
           <button
             onClick={() => onNavigate('/')}
-            className="text-xs text-blue-600 dark:text-blue-400 hover:underline self-start sm:self-auto cursor-pointer"
+            className="text-xs text-blue-600 dark:text-red-500 hover:underline self-start sm:self-auto cursor-pointer"
           >
             Clear search
           </button>
@@ -123,10 +123,10 @@ export const ArticleListView: React.FC<ArticleListViewProps> = ({
             <article
               key={article.id}
               onClick={() => onNavigate(`/blog/${article.slug}`)}
-              className="group cursor-pointer flex flex-col h-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 p-4 transition-all hover:border-blue-300 dark:hover:border-blue-700/60 hover:shadow-xs"
+              className="group cursor-pointer flex flex-col h-full bg-white dark:bg-black rounded-xl border border-slate-200/90 dark:border-neutral-900 p-4 transition-all hover:border-blue-300 dark:hover:border-red-600/60 hover:shadow-xs"
             >
               {/* Thumbnail */}
-              <div className="relative aspect-[16/10] w-full overflow-hidden rounded-lg bg-slate-100 dark:bg-slate-800 mb-3 shadow-2xs border border-slate-100 dark:border-slate-800">
+              <div className="relative aspect-[16/10] w-full overflow-hidden rounded-lg bg-slate-100 dark:bg-neutral-900 mb-3 shadow-2xs border border-slate-100 dark:border-neutral-900">
                 <img
                   src={article.featured_image}
                   alt={article.title}
@@ -140,28 +140,28 @@ export const ArticleListView: React.FC<ArticleListViewProps> = ({
 
               {/* Details */}
               <div className="flex flex-col flex-1">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 mb-1.5 block">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-red-500 mb-1.5 block">
                   {article.category.name}
                 </span>
 
-                <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 leading-snug line-clamp-2 transition-colors mb-2">
+                <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-red-500 leading-snug line-clamp-2 transition-colors mb-2">
                   {article.title}
                 </h3>
 
-                <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed mb-4 flex-1">
+                <p className="text-xs text-slate-500 dark:text-neutral-400 line-clamp-2 leading-relaxed mb-4 flex-1">
                   {article.excerpt}
                 </p>
 
                 {/* Footer Meta */}
-                <div className="text-[11px] text-slate-400 dark:text-slate-500 flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                <div className="text-[11px] text-slate-400 dark:text-neutral-500 flex items-center justify-between pt-2 border-t border-slate-100 dark:border-neutral-900">
                   <div className="flex items-center gap-1.5 truncate">
-                    <span className="font-medium text-slate-600 dark:text-slate-400">
+                    <span className="font-medium text-slate-600 dark:text-neutral-400">
                       {article.author.name}
                     </span>
                     <span>·</span>
                     <span className="shrink-0">{article.read_time}</span>
                   </div>
-                  <span className="text-blue-600 dark:text-blue-400 font-semibold group-hover:translate-x-0.5 transition-transform shrink-0">
+                  <span className="text-blue-600 dark:text-red-500 font-semibold group-hover:translate-x-0.5 transition-transform shrink-0">
                     Read →
                   </span>
                 </div>

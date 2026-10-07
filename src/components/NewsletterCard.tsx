@@ -28,9 +28,9 @@ export const NewsletterCard: React.FC = () => {
   };
 
   return (
-    <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 p-6 shadow-xs">
+    <div className="bg-white dark:bg-black rounded-xl border border-slate-200/90 dark:border-neutral-900 p-6 shadow-xs">
       {/* Icon */}
-      <div className="w-10 h-10 rounded-lg flex items-center justify-center text-blue-600 dark:text-blue-400 mb-3">
+      <div className="w-10 h-10 rounded-lg flex items-center justify-center text-blue-600 dark:text-red-500 mb-3">
         <Send className="w-5 h-5 -rotate-12 stroke-[2.2]" />
       </div>
 
@@ -40,7 +40,7 @@ export const NewsletterCard: React.FC = () => {
       </h3>
 
       {/* Subtitle */}
-      <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+      <p className="mt-2 text-xs text-slate-500 dark:text-neutral-400 leading-relaxed">
         Get the latest AI tools, developer resources, cloud updates and cybersecurity insights
         delivered to your inbox.
       </p>
@@ -76,7 +76,7 @@ export const NewsletterCard: React.FC = () => {
                 if (error) setError('');
               }}
               placeholder="Enter your email address"
-              className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-[#FBFBFC] dark:bg-slate-800/80 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+              className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-neutral-800 bg-[#FBFBFC] dark:bg-neutral-900 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-red-500/20 focus:border-blue-500 dark:focus:border-red-600 transition-all"
             />
             {error && <p className="text-[11px] text-rose-500 mt-1">{error}</p>}
           </div>
@@ -84,12 +84,12 @@ export const NewsletterCard: React.FC = () => {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2.5 bg-[#0F172A] dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 active:scale-[0.99] text-white font-semibold text-xs rounded-lg transition-colors shadow-xs cursor-pointer disabled:opacity-70"
+            className="w-full py-2.5 bg-[#0F172A] dark:bg-red-600 hover:bg-slate-800 dark:hover:bg-red-700 active:scale-[0.99] text-white font-semibold text-xs rounded-lg transition-colors shadow-xs cursor-pointer disabled:opacity-70"
           >
             {loading ? 'Subscribing...' : 'Subscribe'}
           </button>
 
-          <span className="text-[11px] text-slate-400 dark:text-slate-500 text-center block pt-1">
+          <span className="text-[11px] text-slate-400 dark:text-neutral-500 text-center block pt-1">
             No spam. Just useful technology.
           </span>
         </form>

@@ -54,7 +54,7 @@ export function requireAuth(req: AuthenticatedRequest, res: Response, next: Next
         email: decoded.email,
         name: 'Admin',
         role: (decoded.role as any) || 'admin',
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
+        avatar: '/kakes_david.jpeg',
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
@@ -74,7 +74,7 @@ export function requireAuth(req: AuthenticatedRequest, res: Response, next: Next
         email: decodedPayload?.email || 'codewithkakes@gmail.com',
         name: decodedPayload?.name || 'Admin',
         role: 'admin',
-        avatar: decodedPayload?.picture || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
+        avatar: decodedPayload?.picture || '/kakes_david.jpeg',
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };

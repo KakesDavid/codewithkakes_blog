@@ -277,6 +277,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       .map((t) => t.trim())
       .filter(Boolean);
 
+    const targetCatId = formCategoryId || categories[0]?.id;
+    const selectedCategory = categories.find((c) => c.id === targetCatId) || categories[0];
+
     const payload = {
       title: formTitle.trim(),
       slug: formSlug.trim() || undefined,
@@ -284,7 +287,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       content: serializedContent,
       blocks: formBlocks,
       featured_image: formImage,
-      category_id: formCategoryId || categories[0]?.id,
+      category_id: selectedCategory?.id || targetCatId,
+      category: selectedCategory,
       status,
       is_featured: formIsFeatured,
       seo_title: formSeoTitle.trim() || undefined,
@@ -866,33 +870,90 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
 
               {/* SEO Meta Box */}
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850 space-y-3">
-                <span className="text-xs font-bold text-slate-900 dark:text-white block">
-                  Search Engine Optimization (SEO Title & Meta Description)
-                </span>
-                <div>
-                  <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block mb-1">
-                    SEO Title (Defaults to article title if empty)
-                  </label>
-                  <input
-                    type="text"
-                    value={formSeoTitle}
-                    onChange={(e) => setFormSeoTitle(e.target.value)}
-                    placeholder="e.g. Building Autonomous AI Agents | CodeWithKakes"
-                    className="w-full px-3 py-1.5 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
-                  />
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850 space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-900 dark:text-white block">
+                    Search Engine Optimization & Social Sharing
+                  </span>
+                  <span className="text-[10px] bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 px-2 py-0.5 rounded font-medium">
+                    Live SEO Preview
+                  </span>
                 </div>
-                <div>
-                  <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block mb-1">
-                    SEO Description (Defaults to excerpt if empty)
-                  </label>
-                  <input
-                    type="text"
-                    value={formSeoDescription}
-                    onChange={(e) => setFormSeoDescription(e.target.value)}
-                    placeholder="Meta description for search engine result cards..."
-                    className="w-full px-3 py-1.5 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
-                  />
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block mb-1">
+                      SEO Title (Defaults to article title)
+                    </label>
+                    <input
+                      type="text"
+                      value={formSeoTitle}
+                      onChange={(e) => setFormSeoTitle(e.target.value)}
+                      placeholder="e.g. Building Autonomous AI Agents"
+                      className="w-full px-3 py-1.5 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block mb-1">
+                      SEO Description (Defaults to excerpt)
+                    </label>
+                    <input
+                      type="text"
+                      value={formSeoDescription}
+                      onChange={(e) => setFormSeoDescription(e.target.value)}
+                      placeholder="Meta description for search and social cards..."
+                      className="w-full px-3 py-1.5 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                    />
+                  </div>
+                </div>
+
+                {/* Live Previews Container */}
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* 1. Google / Search Engine Preview */}
+                  <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-750 bg-white dark:bg-slate-900 space-y-1 text-left">
+                    <span className="text-[10px] uppercase font-extrabold tracking-wider text-slate-400 dark:text-slate-500 block mb-1">
+                      Google / Search Result Preview
+                    </span>
+                    <div className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
+                      https://codewithkakes.com › blog › {formSlug || 'article-slug'}
+                    </div>
+                    <div className="text-sm font-semibold text-blue-700 dark:text-blue-400 line-clamp-1 hover:underline cursor-pointer">
+                      {formSeoTitle || formTitle || 'Article Title'} | CodeWithKakes
+                    </div>
+                    <div className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-snug">
+                      {formSeoDescription || formExcerpt || 'Article summary description will appear here in Google search result cards...'}
+                    </div>
+                  </div>
+
+                  {/* 2. Social Share Card Preview (WhatsApp / Telegram / Facebook / X) */}
+                  <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-750 bg-white dark:bg-slate-900 text-left overflow-hidden">
+                    <span className="text-[10px] uppercase font-extrabold tracking-wider text-slate-400 dark:text-slate-500 block mb-1">
+                      Social Share Card Preview (WhatsApp / X / Telegram)
+                    </span>
+                    <div className="rounded-md border border-slate-200 dark:border-slate-800 overflow-hidden bg-slate-50 dark:bg-slate-950">
+                      <div className="aspect-[16/9] w-full bg-slate-200 dark:bg-slate-800 overflow-hidden relative">
+                        <img
+                          src={formImage || '/kakes_david.jpeg'}
+                          alt={formTitle || 'Article'}
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).src = '/kakes_david.jpeg';
+                          }}
+                        />
+                      </div>
+                      <div className="p-2.5 space-y-1">
+                        <span className="text-[9px] uppercase font-bold tracking-wider text-slate-400 block">
+                          CODEWITHKAKES.COM
+                        </span>
+                        <div className="text-xs font-bold text-slate-900 dark:text-white line-clamp-1">
+                          {formSeoTitle || formTitle || 'Article Title'} | CodeWithKakes
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 leading-tight">
+                          {formSeoDescription || formExcerpt || 'Article description text will render on social cards.'}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>

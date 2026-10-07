@@ -18,19 +18,19 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
   const getIcon = (slug: string) => {
     switch (slug?.toLowerCase()) {
       case 'ai':
-        return <Brain className="w-6 h-6 text-blue-600 dark:text-blue-400 stroke-[2.2]" />;
+        return <Brain className="w-6 h-6 text-blue-600 dark:text-red-500 stroke-[2.2]" />;
       case 'developer-tools':
       case 'devtools':
-        return <Code2 className="w-6 h-6 text-blue-600 dark:text-blue-400 stroke-[2.2]" />;
+        return <Code2 className="w-6 h-6 text-blue-600 dark:text-red-500 stroke-[2.2]" />;
       case 'cybersecurity':
       case 'security':
-        return <Shield className="w-6 h-6 text-blue-600 dark:text-blue-400 stroke-[2.2]" />;
+        return <Shield className="w-6 h-6 text-blue-600 dark:text-red-500 stroke-[2.2]" />;
       case 'tutorials':
       case 'tutorial':
-        return <Terminal className="w-6 h-6 text-blue-600 dark:text-blue-400 stroke-[2.2]" />;
+        return <Terminal className="w-6 h-6 text-blue-600 dark:text-red-500 stroke-[2.2]" />;
       case 'resources':
       default:
-        return <Folder className="w-6 h-6 text-blue-600 dark:text-blue-400 stroke-[2.2]" />;
+        return <Folder className="w-6 h-6 text-blue-600 dark:text-red-500 stroke-[2.2]" />;
     }
   };
 
@@ -42,7 +42,7 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between mb-5">
         <div className="flex items-center gap-2">
-          <span className="w-1.5 h-5 bg-blue-600 rounded-full inline-block" />
+          <span className="w-1.5 h-5 bg-blue-600 dark:bg-red-600 rounded-full inline-block" />
           <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
             Explore by Category
           </h2>
@@ -50,7 +50,7 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
 
         <button
           onClick={() => onNavigate('/')}
-          className="text-xs sm:text-sm font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 flex items-center gap-1 transition-colors cursor-pointer"
+          className="text-xs sm:text-sm font-semibold text-blue-600 dark:text-red-500 hover:text-blue-700 dark:hover:text-red-400 flex items-center gap-1 transition-colors cursor-pointer"
         >
           View all categories
           <ArrowRight className="w-3.5 h-3.5" />
@@ -78,28 +78,28 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
             <div
               key={cat.id}
               onClick={() => onNavigate(`/category/${cat.slug}`)}
-              className="group cursor-pointer bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-5 sm:p-6 transition-all duration-200 hover:border-blue-300 dark:hover:border-blue-700/60 hover:shadow-xs flex flex-col justify-between"
+              className="group cursor-pointer bg-white dark:bg-black border border-slate-200/90 dark:border-neutral-900 rounded-xl p-5 sm:p-6 transition-all duration-200 hover:border-blue-300 dark:hover:border-red-600/60 hover:shadow-xs flex flex-col justify-between"
             >
               <div>
                 {/* Category Icon */}
-                <div className="w-10 h-10 rounded-lg flex items-center justify-center bg-blue-50/70 dark:bg-blue-950/40 mb-4 group-hover:scale-105 transition-transform">
+                <div className="w-10 h-10 rounded-lg flex items-center justify-center bg-blue-50/70 dark:bg-red-950/40 mb-4 group-hover:scale-105 transition-transform">
                   {getIcon(cat.slug)}
                 </div>
 
                 {/* Title */}
-                <h3 className="text-base font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-red-500 transition-colors">
                   {cat.name}
                 </h3>
 
                 {/* Subtitle */}
-                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                <p className="mt-2 text-xs text-slate-500 dark:text-neutral-400 leading-relaxed">
                   {cat.description}
                 </p>
               </div>
 
               {/* Explore Link */}
               <div className="mt-5 pt-3">
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 group-hover:text-blue-700">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-red-500 group-hover:text-blue-700 dark:group-hover:text-red-400">
                   Explore
                   <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
                 </span>

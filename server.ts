@@ -1,5 +1,6 @@
 import express from 'express';
 import path from 'path';
+import fs from 'fs';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { authRouter } from './server/routes/auth.js';
@@ -11,6 +12,7 @@ import { statsRouter } from './server/routes/stats.js';
 import { mediaRouter } from './server/routes/media.js';
 import { analyticsRouter } from './server/routes/analytics.js';
 import { relationalDb } from './server/db/database.js';
+import { getServerBaseUrl, renderPageSeo } from './server/seo/serverSeo.js';
 
 dotenv.config();
 
@@ -19,7 +21,6 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
-const APP_URL = process.env.APP_URL || `http://localhost:${PORT}`;
 
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
@@ -33,12 +34,19 @@ app.use('/api/newsletter', newsletterRouter);
 app.use('/api/analytics', analyticsRouter);
 app.use('/api/admin/stats', statsRouter);
 app.use('/api/admin/media', mediaRouter);
+app.use('/api/media', mediaRouter);
 
-// --- DYNAMIC SITEMAP (Phase 12: ONLY published articles and categories, NO drafts) ---
+// --- DYNAMIC SITEMAP (Published articles and valid categories ONLY, NO drafts) ---
 app.get('/sitemap.xml', (_req, res) => {
   const { articles } = relationalDb.getArticles({ status: 'published' });
   const categories = relationalDb.getCategories();
-  const baseUrl = APP_URL.replace(/\/$/, '');
+  const baseUrl = getServerBaseUrl();
+
+  // Include categories that have published articles
+  const activeCategories = categories.filter((cat) => {
+    const catArticles = articles.filter((a) => a.category_id === cat.id);
+    return catArticles.length > 0;
+  });
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -47,7 +55,7 @@ app.get('/sitemap.xml', (_req, res) => {
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
-${categories
+${activeCategories
   .map(
     (cat) => `  <url>
     <loc>${baseUrl}/category/${cat.slug}</loc>
@@ -58,7 +66,7 @@ ${categories
   .join('\n')}
 ${articles
   .map((art) => {
-    const lastMod = art.updated_at ? art.updated_at.split('T')[0] : '2026-10-06';
+    const lastMod = (art.updated_at || art.published_at || art.created_at || '').split('T')[0] || '2026-10-07';
     return `  <url>
     <loc>${baseUrl}/blog/${art.slug}</loc>
     <lastmod>${lastMod}</lastmod>
@@ -73,13 +81,15 @@ ${articles
   res.send(xml);
 });
 
-// --- DYNAMIC ROBOTS.TXT (Phase 12) ---
+// --- DYNAMIC ROBOTS.TXT ---
 app.get('/robots.txt', (_req, res) => {
-  const baseUrl = APP_URL.replace(/\/$/, '');
+  const baseUrl = getServerBaseUrl();
   const txt = [
     'User-agent: *',
     'Allow: /',
     'Disallow: /admin',
+    'Disallow: /admin/',
+    'Disallow: /api/',
     '',
     `Sitemap: ${baseUrl}/sitemap.xml`,
     '',
@@ -88,7 +98,15 @@ app.get('/robots.txt', (_req, res) => {
   res.send(txt);
 });
 
-// --- Global Error Handler (Phase 17) ---
+// --- API 404 Catch-All (Prevents API routes from returning index.html) ---
+app.use('/api/*', (_req, res) => {
+  res.status(404).json({
+    success: false,
+    error: 'API route not found.',
+  });
+});
+
+// --- Global Error Handler ---
 app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error('Unhandled server error:', err);
   res.status(err.status || 500).json({
@@ -97,7 +115,7 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
   });
 });
 
-// --- VITE MIDDLEWARE INTEGRATION ---
+// --- VITE & HTML SERVER-SIDE SEO INTERCEPTOR ---
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
 
@@ -107,12 +125,48 @@ async function startServer() {
       server: { middlewareMode: true },
       appType: 'spa',
     });
+
+    // Mount Vite's middleware FIRST so static assets, HMR, and module transforms are handled cleanly by Vite
     app.use(vite.middlewares);
+
+    // HTML fallback with Server-Side Meta Injection for Dev/Social Crawlers
+    app.use('*', async (req, res, next) => {
+      if (req.method !== 'GET') return next();
+      try {
+        const indexPath = path.resolve(__dirname, 'index.html');
+        if (fs.existsSync(indexPath)) {
+          const rawTemplate = fs.readFileSync(indexPath, 'utf-8');
+          const viteTransformed = await vite.transformIndexHtml(req.originalUrl, rawTemplate);
+          const { html, statusCode } = renderPageSeo(viteTransformed, req.path);
+          res.status(statusCode).set({ 'Content-Type': 'text/html' }).end(html);
+          return;
+        }
+      } catch (e) {
+        console.error('Error rendering dev server HTML SEO:', e);
+        if (e instanceof Error) {
+          vite.ssrFixStacktrace(e);
+        }
+        next(e);
+      }
+    });
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.resolve(distPath, 'index.html'));
+    const indexPath = path.resolve(distPath, 'index.html');
+
+    app.use(express.static(distPath, { index: false }));
+
+    app.get('*', (req, res) => {
+      try {
+        if (fs.existsSync(indexPath)) {
+          const rawTemplate = fs.readFileSync(indexPath, 'utf-8');
+          const { html, statusCode } = renderPageSeo(rawTemplate, req.path);
+          res.status(statusCode).set({ 'Content-Type': 'text/html' }).end(html);
+          return;
+        }
+      } catch (e) {
+        console.error('Error rendering production server HTML SEO:', e);
+      }
+      res.sendFile(indexPath);
     });
   }
 
