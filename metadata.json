@@ -1,0 +1,6 @@
+{
+  "name": "CodeWithKakes - Tech Blog",
+  "description": "CodeWithKakes Tech Blog - Modern tech insights covering AI, Developer Tools, Cybersecurity, hands-on tutorials, and engineering resources.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

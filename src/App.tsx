@@ -1,0 +1,528 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { Navbar } from './components/Navbar';
+import { HeroArticle } from './components/HeroArticle';
+import { LatestArticles } from './components/LatestArticles';
+import { CategorySection } from './components/CategorySection';
+import { TrendingSidebar } from './components/TrendingSidebar';
+import { NewsletterCard } from './components/NewsletterCard';
+import { AdSlot } from './components/AdSlot';
+import { ArticleDetailView } from './components/ArticleDetailView';
+import { ArticleListView } from './components/ArticleListView';
+import { SubscribeModal } from './components/SubscribeModal';
+import { AdminLogin } from './components/AdminLogin';
+import { AdminDashboard } from './components/AdminDashboard';
+import { Footer } from './components/Footer';
+import { SEO } from './components/SEO';
+import { useRouter } from './router/useRouter';
+import { api } from './services/api';
+import { onAuthStateChanged } from 'firebase/auth';
+import { HeroArticleSkeleton, ArticlePageSkeleton } from './components/common/Skeletons';
+import { EmptyState } from './components/common/EmptyState';
+import { ErrorState } from './components/common/ErrorState';
+import { AlertCircle } from 'lucide-react';
+import { Article, Category, User } from './types/blog';
+import { CookieConsentBanner } from './components/common/CookieConsentBanner';
+import { CookieSettingsModal } from './components/common/CookieSettingsModal';
+import {
+  getCookieConsent,
+  setCookieConsent,
+  CookieConsentState,
+  ConsentLevel,
+} from './utils/cookieConsent';
+import { recordPageView } from './services/analytics';
+
+export default function App() {
+  const router = useRouter();
+
+  // Core Data States
+  const [articles, setArticles] = useState<Article[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [dataError, setDataError] = useState<string | null>(null);
+
+  // Search & Modals
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isSubscribeOpen, setIsSubscribeOpen] = useState(false);
+  const [isCookieSettingsOpen, setIsCookieSettingsOpen] = useState(false);
+
+  // Cookie Consent State
+  const [cookieConsentState, setCookieConsentState] = useState<CookieConsentState>(() =>
+    getCookieConsent()
+  );
+
+  // Listen for cookie consent updates across components
+  useEffect(() => {
+    const handleConsentChange = () => {
+      setCookieConsentState(getCookieConsent());
+    };
+    window.addEventListener('cwk_cookie_consent_changed', handleConsentChange);
+    return () => window.removeEventListener('cwk_cookie_consent_changed', handleConsentChange);
+  }, []);
+
+  // Automatic first-party Page View tracking (strictly respects consent)
+  useEffect(() => {
+    if (!router.route.startsWith('admin')) {
+      const path = router.path;
+      const articleSlug = router.route === 'article' ? router.params.slug : undefined;
+      recordPageView(path, articleSlug);
+    }
+  }, [router.path, router.route, router.params.slug]);
+
+  // Cookie Consent Handlers
+  const handleAcceptAllCookies = () => {
+    setCookieConsent('all');
+    setCookieConsentState(getCookieConsent());
+    if (!router.route.startsWith('admin')) {
+      recordPageView(router.path, router.route === 'article' ? router.params.slug : undefined);
+    }
+  };
+
+  const handleAcceptRecommendedCookies = () => {
+    setCookieConsent('recommended');
+    setCookieConsentState(getCookieConsent());
+  };
+
+  const handleSaveCookiePreferences = (level: ConsentLevel) => {
+    setCookieConsent(level);
+    setCookieConsentState(getCookieConsent());
+    if (level === 'all' && !router.route.startsWith('admin')) {
+      recordPageView(router.path, router.route === 'article' ? router.params.slug : undefined);
+    }
+  };
+
+  // Admin Auth State
+  const [adminToken, setAdminToken] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('cwk_admin_token');
+    }
+    return null;
+  });
+  const [adminUser, setAdminUser] = useState<User | null>(() => {
+    if (typeof window !== 'undefined') {
+      const u = localStorage.getItem('cwk_admin_user');
+      return u ? JSON.parse(u) : null;
+    }
+    return null;
+  });
+
+  // Dark Mode State
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('cwk-theme');
+      if (saved) return saved === 'dark';
+      return window.matchMedia('(prefers-color-scheme: dark)').matches;
+    }
+    return false;
+  });
+
+  // Theme Sync
+  useEffect(() => {
+    if (isDark) {
+      document.documentElement.classList.add('dark');
+      localStorage.setItem('cwk-theme', 'dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+      localStorage.setItem('cwk-theme', 'light');
+    }
+  }, [isDark]);
+
+  // Sync Firebase Auth with app state
+  useEffect(() => {
+    const { auth } = api; // Or import auth directly if exported
+    if (!auth) return;
+
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (user) {
+        // User is signed into Firebase
+        const token = await user.getIdToken();
+        const adminUser = {
+          id: user.uid,
+          name: user.displayName || 'Admin',
+          email: user.email || 'codewithkakes@gmail.com',
+          role: 'admin',
+          avatar: user.photoURL || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
+        };
+        
+        setAdminToken(token);
+        setAdminUser(adminUser as User);
+        localStorage.setItem('cwk_admin_token', token);
+        localStorage.setItem('cwk_admin_user', JSON.stringify(adminUser));
+      } else {
+        // User is signed out of Firebase
+        // But only clear if they were previously logged in via Firebase
+        const token = localStorage.getItem('cwk_admin_token');
+        const wasFirebaseLogin = token?.startsWith('firebase') || (token && token.length > 50);
+        
+        if (wasFirebaseLogin) {
+          // setAdminToken(null);
+          // setAdminUser(null);
+          // localStorage.removeItem('cwk_admin_token');
+          // localStorage.removeItem('cwk_admin_user');
+        }
+      }
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  const toggleTheme = () => setIsDark((prev) => !prev);
+
+  // Load public data
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setDataError(null);
+    try {
+      const [articlesRes, fetchedCategories] = await Promise.all([
+        api.getArticles({ status: 'published', sort_by: 'published_at' }),
+        api.getCategories(),
+      ]);
+      setArticles(articlesRes.data);
+      setCategories(fetchedCategories);
+    } catch (err: any) {
+      console.error('Error fetching blog data:', err);
+      setDataError(err?.message || "We couldn't load the articles. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  // Handle Search Input in Header
+  const instantSearchResults = useMemo(() => {
+    if (!searchQuery.trim()) return [];
+    const q = searchQuery.toLowerCase().trim();
+    return articles.filter(
+      (a) =>
+        a.title.toLowerCase().includes(q) ||
+        a.excerpt.toLowerCase().includes(q) ||
+        a.category.name.toLowerCase().includes(q) ||
+        a.tags.some((t) => t.name.toLowerCase().includes(q))
+    );
+  }, [searchQuery, articles]);
+
+  // Derived Slices for Homepage
+  // Phase 8: Featured article comes from is_featured = true
+  const featuredArticle = useMemo(() => {
+    return articles.find((a) => a.is_featured) || articles[0];
+  }, [articles]);
+
+  // Phase 8: Latest articles ordered by published_at DESC (excluding featured)
+  const latestArticles = useMemo(() => {
+    if (!featuredArticle) return articles.slice(0, 4);
+    return articles.filter((a) => a.id !== featuredArticle.id).slice(0, 4);
+  }, [articles, featuredArticle]);
+
+  // Phase 8: Trending articles initially ranked by views
+  const trendingArticles = useMemo(() => {
+    return [...articles].sort((a, b) => b.views - a.views).slice(0, 5);
+  }, [articles]);
+
+  // Active Category resolution for Category Page
+  const currentCategorySlug = router.route === 'category' ? router.params.slug : undefined;
+  const currentCategory = useMemo(() => {
+    if (!currentCategorySlug) return undefined;
+    return categories.find((c) => c.slug.toLowerCase() === currentCategorySlug.toLowerCase());
+  }, [categories, currentCategorySlug]);
+
+  const categoryArticles = useMemo(() => {
+    if (!currentCategorySlug) return [];
+    return articles.filter(
+      (a) =>
+        a.category.slug.toLowerCase() === currentCategorySlug.toLowerCase() ||
+        a.category.name.toLowerCase().replace(/\s+/g, '-') === currentCategorySlug.toLowerCase()
+    );
+  }, [articles, currentCategorySlug]);
+
+  // Current Article resolution for Article Page (/blog/[slug])
+  const currentArticleSlug = router.route === 'article' ? router.params.slug : undefined;
+  const currentArticle = useMemo(() => {
+    if (!currentArticleSlug) return undefined;
+    return articles.find((a) => a.slug === currentArticleSlug || a.id === currentArticleSlug);
+  }, [articles, currentArticleSlug]);
+
+  const relatedArticles = useMemo(() => {
+    if (!currentArticle) return [];
+    return articles
+      .filter((a) => a.id !== currentArticle.id && a.category_id === currentArticle.category_id)
+      .slice(0, 2);
+  }, [articles, currentArticle]);
+
+  // Search Results Page Data
+  const searchPageQuery = router.route === 'search' ? router.searchParams.get('q') || '' : '';
+  const searchPageArticles = useMemo(() => {
+    if (!searchPageQuery) return articles;
+    const q = searchPageQuery.toLowerCase().trim();
+    return articles.filter(
+      (a) =>
+        a.title.toLowerCase().includes(q) ||
+        a.excerpt.toLowerCase().includes(q) ||
+        a.category.name.toLowerCase().includes(q) ||
+        a.tags.some((t) => t.name.toLowerCase().includes(q)) ||
+        a.content.toLowerCase().includes(q)
+    );
+  }, [articles, searchPageQuery]);
+
+  // Handle Admin Logout
+  const handleAdminLogout = () => {
+    localStorage.removeItem('cwk_admin_token');
+    localStorage.removeItem('cwk_admin_user');
+    setAdminToken(null);
+    setAdminUser(null);
+    router.navigate('/');
+  };
+
+  // Determine SEO metadata
+  const seoConfig = useMemo(() => {
+    if (router.route === 'article' && currentArticle) {
+      return {
+        title: currentArticle.seo_title || currentArticle.title,
+        description: currentArticle.seo_description || currentArticle.excerpt,
+        image: currentArticle.featured_image,
+        article: currentArticle,
+        type: 'article' as const,
+      };
+    }
+    if (router.route === 'category' && currentCategory) {
+      return {
+        title: `${currentCategory.name} - CodeWithKakes`,
+        description: currentCategory.description,
+      };
+    }
+    if (router.route === 'search') {
+      return {
+        title: searchPageQuery ? `Search: "${searchPageQuery}"` : 'Search Articles',
+        description: 'Search technology tutorials and software engineering insights.',
+      };
+    }
+    return {
+      title: 'CodeWithKakes - Tech Publication',
+      description:
+        'CodeWithKakes - Modern technology publication covering AI, Developer Tools, Cybersecurity, Tutorials, and Resources.',
+    };
+  }, [router.route, currentArticle, currentCategory, searchPageQuery]);
+
+  return (
+    <div className="min-h-screen bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors font-sans antialiased selection:bg-blue-600 selection:text-white flex flex-col justify-between w-full">
+      {/* Dynamic SEO Meta & Structured Data (Phase 12 & 13) */}
+      <SEO {...seoConfig} />
+
+      <div className="w-full">
+        {/* 1. Global Navigation Bar */}
+        <Navbar
+          categories={categories}
+          activeCategorySlug={currentCategorySlug}
+          isHomeActive={router.route === 'home'}
+          onNavigate={router.navigate}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          isDark={isDark}
+          onToggleTheme={toggleTheme}
+          onOpenSubscribe={() => setIsSubscribeOpen(true)}
+          searchResults={instantSearchResults}
+        />
+
+        {/* 2. Top Banner Advertisement (Phase 15: Reusable AdSlot) */}
+        {!router.route.startsWith('admin') && (
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
+            <AdSlot type="top-banner" />
+          </div>
+        )}
+
+        {/* 3. Main Content Area */}
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
+          {/* A. ADMIN LOGIN */}
+          {router.route === 'admin-login' && (
+            <AdminLogin
+              onSuccess={(token, user) => {
+                setAdminToken(token);
+                setAdminUser(user);
+                router.navigate('/admin');
+              }}
+              onNavigate={router.navigate}
+            />
+          )}
+
+          {/* B. ADMIN DASHBOARD */}
+          {router.route.startsWith('admin') && router.route !== 'admin-login' && (
+            adminToken && adminUser ? (
+              <AdminDashboard
+                onNavigate={router.navigate}
+                onLogout={handleAdminLogout}
+                currentUser={adminUser}
+                categories={categories}
+                onRefreshData={loadData}
+                token={adminToken}
+              />
+            ) : (
+              <AdminLogin
+                onSuccess={(token, user) => {
+                  setAdminToken(token);
+                  setAdminUser(user);
+                  router.navigate('/admin');
+                }}
+                onNavigate={router.navigate}
+              />
+            )
+          )}
+
+          {/* C. PUBLIC PAGES (2-Column Layout Preserved 100%) */}
+          {!router.route.startsWith('admin') && (
+            dataError && articles.length === 0 && !loading ? (
+              <div className="py-12">
+                <ErrorState
+                  title="Something went wrong"
+                  message="We couldn't load the articles. Please try again."
+                  onRetry={loadData}
+                  actionLabel="Try again"
+                />
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start w-full">
+                {/* Left Column (Main Content Area, ~68%) */}
+                <div className="lg:col-span-8 min-w-0 w-full space-y-8 lg:space-y-10">
+                  {/* 1. Dynamic Article Page: /blog/[slug] (Phase 7) */}
+                  {router.route === 'article' && (
+                    loading ? (
+                      <ArticlePageSkeleton />
+                    ) : currentArticle ? (
+                      <ArticleDetailView
+                        article={currentArticle}
+                        onNavigate={router.navigate}
+                        relatedArticles={relatedArticles}
+                      />
+                    ) : (
+                      <EmptyState
+                        title="Article Not Found"
+                        description="The requested article is either unavailable or has not been published yet."
+                        icon={AlertCircle}
+                        actionLabel="Return to Homepage"
+                        onAction={() => router.navigate('/')}
+                      />
+                    )
+                  )}
+
+                  {/* 2. Dynamic Category Page: /category/[slug] (Phase 9) */}
+                  {router.route === 'category' && (
+                    <ArticleListView
+                      title={currentCategory ? currentCategory.name : 'Category'}
+                      subtitle={currentCategory?.description || 'Explore tutorials and teardowns'}
+                      articles={categoryArticles}
+                      loading={loading}
+                      isCategoryPage={true}
+                      categoryExists={Boolean(currentCategory || loading)}
+                      currentCategory={currentCategory}
+                      onNavigate={router.navigate}
+                    />
+                  )}
+
+                  {/* 3. Search Results Page: /search (Phase 10) */}
+                  {router.route === 'search' && (
+                    <ArticleListView
+                      title={searchPageQuery ? `Search Results for "${searchPageQuery}"` : 'All Articles'}
+                      subtitle={
+                        searchPageQuery
+                          ? `Found ${searchPageArticles.length} matching articles`
+                          : 'Explore all published tutorials and engineering resources'
+                      }
+                      articles={searchPageArticles}
+                      loading={loading}
+                      searchQuery={searchPageQuery}
+                      onNavigate={router.navigate}
+                    />
+                  )}
+
+                  {/* 4. Homepage Feed: / (Phase 8) */}
+                  {router.route === 'home' && (
+                    <>
+                      {/* Featured Hero Article */}
+                      {loading ? (
+                        <HeroArticleSkeleton />
+                      ) : (
+                        <HeroArticle
+                          article={featuredArticle}
+                          onNavigate={router.navigate}
+                        />
+                      )}
+
+                      {/* In-Content Advertisement Placeholder (Phase 15: Reusable AdSlot) */}
+                      <AdSlot type="in-content" />
+
+                      {/* Latest Articles (4 Cards Grid) */}
+                      <LatestArticles
+                        articles={latestArticles}
+                        loading={loading}
+                        onNavigate={router.navigate}
+                        onViewAll={() => router.navigate('/search')}
+                      />
+
+                      {/* Explore by Category */}
+                      <CategorySection
+                        categories={categories}
+                        loading={loading}
+                        onNavigate={router.navigate}
+                      />
+                    </>
+                  )}
+                </div>
+
+                {/* Right Column (Sidebar, ~32%) */}
+                <aside className="lg:col-span-4 min-w-0 w-full space-y-6 sm:space-y-8">
+                  {/* Trending Now (Ranked by views) */}
+                  <TrendingSidebar
+                    trendingArticles={trendingArticles}
+                    loading={loading}
+                    onNavigate={router.navigate}
+                  />
+
+                  {/* Newsletter Subscription (Phase 14) */}
+                  <NewsletterCard />
+
+                  {/* Sidebar Advertisement Placeholder (Phase 15: Reusable AdSlot) */}
+                  <AdSlot type="sidebar" className="my-0" />
+                </aside>
+              </div>
+            )
+          )}
+        </main>
+      </div>
+
+      {/* 4. Global Footer */}
+      <Footer
+        categories={categories}
+        onNavigate={router.navigate}
+        onOpenSubscribe={() => setIsSubscribeOpen(true)}
+        onOpenCookieSettings={() => setIsCookieSettingsOpen(true)}
+      />
+
+      {/* Newsletter Subscription Modal */}
+      <SubscribeModal
+        isOpen={isSubscribeOpen}
+        onClose={() => setIsSubscribeOpen(false)}
+      />
+
+      {/* Cookie Consent Banner (Only for visitors who have not made a valid choice yet, on public pages) */}
+      {!cookieConsentState.isConsentValid && !router.route.startsWith('admin') && (
+        <CookieConsentBanner
+          onAcceptAll={handleAcceptAllCookies}
+          onAcceptRecommended={handleAcceptRecommendedCookies}
+        />
+      )}
+
+      {/* Cookie Settings Modal (Reopened via Footer or Settings) */}
+      <CookieSettingsModal
+        isOpen={isCookieSettingsOpen}
+        onClose={() => setIsCookieSettingsOpen(false)}
+        consentState={cookieConsentState}
+        onSaveConsent={handleSaveCookiePreferences}
+      />
+    </div>
+  );
+}
