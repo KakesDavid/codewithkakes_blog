@@ -53,7 +53,7 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({
       <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-neutral-900">
         <button
           onClick={() => onNavigate('/')}
-          className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-600 dark:text-neutral-400 hover:text-blue-600 dark:hover:text-red-400 transition-colors group cursor-pointer"
+          className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-600 dark:text-neutral-400 hover:text-red-600 dark:hover:text-red-400 transition-colors group cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
           <span>Back to all articles</span>
@@ -64,7 +64,7 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({
             onClick={() => setBookmarked(!bookmarked)}
             className={`p-2 rounded-lg border transition-colors cursor-pointer ${
               bookmarked
-                ? 'bg-blue-50 border-blue-200 text-blue-600 dark:bg-red-950/40 dark:border-red-800 dark:text-red-400'
+                ? 'bg-red-50 border-red-200 text-red-600 dark:bg-red-950/40 dark:border-red-800 dark:text-red-400'
                 : 'border-slate-200 dark:border-neutral-800 text-slate-500 hover:text-slate-800 dark:hover:text-neutral-200'
             }`}
             title={bookmarked ? 'Saved' : 'Save article'}
@@ -88,17 +88,17 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({
       <div className="space-y-3">
         <button
           onClick={() => onNavigate(`/category/${article.category.slug}`)}
-          className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-red-500 hover:underline cursor-pointer"
+          className="text-xs font-bold uppercase tracking-wider text-red-600 dark:text-red-500 hover:underline cursor-pointer"
         >
           {article.category.name}
         </button>
 
-        <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">
+        <h1 className="text-xl sm:text-3xl lg:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-snug sm:leading-tight">
           {article.title}
         </h1>
 
         {/* Author & Meta Row */}
-        <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 dark:text-neutral-400 pt-3 border-t border-slate-100 dark:border-neutral-900">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs text-slate-500 dark:text-neutral-400 pt-3 border-t border-slate-100 dark:border-neutral-900">
           <div className="flex items-center gap-2.5">
             <img
               src={article.author?.avatar && !article.author.avatar.includes('unsplash') ? article.author.avatar : '/kakes_david.jpeg'}
@@ -133,7 +133,7 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({
           <span className="text-slate-300 dark:text-neutral-800">·</span>
 
           <div className="flex items-center gap-1.5 text-slate-500 dark:text-neutral-400">
-            <Eye className="w-3.5 h-3.5 text-blue-600 dark:text-red-500" />
+            <Eye className="w-3.5 h-3.5 text-red-600 dark:text-red-500" />
             <span>{views.toLocaleString()} views</span>
           </div>
         </div>
@@ -151,7 +151,7 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({
 
       {/* Lead Excerpt */}
       {article.excerpt && (
-        <p className="text-base sm:text-lg font-medium text-slate-700 dark:text-neutral-200 leading-relaxed border-l-2 border-blue-600 dark:border-red-600 pl-4 py-1 italic">
+        <p className="text-sm sm:text-lg font-medium text-slate-700 dark:text-neutral-200 leading-relaxed border-l-3 border-red-600 pl-3.5 sm:pl-4 py-1 italic">
           "{article.excerpt}"
         </p>
       )}
@@ -169,7 +169,7 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({
             <button
               key={tag.id}
               onClick={() => onNavigate(`/search?q=${encodeURIComponent(tag.name)}`)}
-              className="text-xs px-2.5 py-1 rounded-md bg-slate-100 dark:bg-neutral-900 text-slate-700 dark:text-neutral-300 font-medium hover:bg-blue-50 dark:hover:bg-red-950/40 hover:text-blue-600 dark:hover:text-red-400 transition-colors cursor-pointer"
+              className="text-xs px-2.5 py-1 rounded-md bg-slate-100 dark:bg-neutral-900 text-slate-700 dark:text-neutral-300 font-medium hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer"
             >
               #{tag.name}
             </button>
@@ -181,18 +181,18 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({
       {relatedArticles.length > 0 && (
         <div className="pt-8 border-t border-slate-100 dark:border-neutral-900 space-y-4">
           <div className="flex items-center gap-2">
-            <span className="w-1.5 h-5 bg-blue-600 dark:bg-red-600 rounded-full inline-block" />
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+            <span className="w-1.5 h-5 bg-red-600 rounded-full inline-block" />
+            <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
               Related Articles in {article.category.name}
             </h3>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
             {relatedArticles.map((rel) => (
               <div
                 key={rel.id}
                 onClick={() => onNavigate(`/blog/${rel.slug}`)}
-                className="group cursor-pointer p-4 rounded-xl border border-slate-200 dark:border-neutral-900 bg-white dark:bg-black hover:border-blue-300 dark:hover:border-red-600 transition-colors flex gap-3"
+                className="group cursor-pointer p-3.5 sm:p-4 rounded-xl border border-slate-200 dark:border-neutral-900 bg-white dark:bg-black hover:border-red-300 dark:hover:border-red-600 transition-colors flex gap-3"
               >
                 <div className="w-16 h-16 rounded-lg overflow-hidden shrink-0 bg-slate-100 dark:bg-neutral-900">
                   <img
@@ -202,10 +202,10 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({
                   />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <span className="text-[10px] font-bold text-blue-600 dark:text-red-500 uppercase block">
+                  <span className="text-[10px] font-bold text-red-600 dark:text-red-500 uppercase block">
                     {rel.category.name}
                   </span>
-                  <h4 className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-red-400 line-clamp-2 transition-colors">
+                  <h4 className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-red-600 dark:group-hover:text-red-400 line-clamp-2 transition-colors">
                     {rel.title}
                   </h4>
                   <span className="text-[10px] text-slate-400 dark:text-neutral-500 mt-1 block">
@@ -222,7 +222,7 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({
       <div className="pt-6">
         <button
           onClick={() => onNavigate('/')}
-          className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-blue-600 dark:text-red-500 hover:underline cursor-pointer"
+          className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-red-600 dark:text-red-500 hover:underline cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           Back to all articles

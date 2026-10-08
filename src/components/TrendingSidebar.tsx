@@ -18,7 +18,7 @@ export const TrendingSidebar: React.FC<TrendingSidebarProps> = ({
     <div className="bg-white dark:bg-black rounded-xl border border-slate-200/90 dark:border-neutral-900 p-5 shadow-xs w-full">
       {/* Header */}
       <div className="flex items-center gap-2 mb-4 pb-3 border-b border-slate-100 dark:border-neutral-900">
-        <TrendingUp className="w-4 h-4 text-blue-600 dark:text-red-500 stroke-[2.5]" />
+        <TrendingUp className="w-4 h-4 text-red-600 dark:text-red-500 stroke-[2.5]" />
         <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
           Trending Now
         </h3>
@@ -73,12 +73,12 @@ export const TrendingSidebar: React.FC<TrendingSidebarProps> = ({
                       e.stopPropagation();
                       onNavigate(`/category/${article.category.slug}`);
                     }}
-                    className="text-[10px] font-bold text-blue-600 dark:text-red-500 hover:text-blue-700 dark:hover:text-red-400 block text-left truncate cursor-pointer"
+                    className="text-[10px] font-bold text-red-600 dark:text-red-500 hover:text-red-700 dark:hover:text-red-400 block text-left truncate cursor-pointer"
                   >
                     {article.category.name}
                   </button>
 
-                  <h4 className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-red-500 leading-snug line-clamp-2 transition-colors mt-0.5 mb-1">
+                  <h4 className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-red-600 dark:group-hover:text-red-500 leading-snug line-clamp-2 transition-colors mt-0.5 mb-1">
                     {article.title}
                   </h4>
 

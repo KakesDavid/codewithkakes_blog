@@ -65,14 +65,14 @@ export const HeroArticle: React.FC<HeroArticleProps> = ({ article, onNavigate })
                 e.stopPropagation();
                 onNavigate(`/category/${article.category.slug}`);
               }}
-              className="text-xs sm:text-sm font-bold uppercase tracking-wider text-blue-600 dark:text-red-500 hover:text-blue-700 dark:hover:text-red-400 transition-colors cursor-pointer"
+              className="text-xs sm:text-sm font-bold uppercase tracking-wider text-red-600 dark:text-red-500 hover:text-red-700 dark:hover:text-red-400 transition-colors cursor-pointer"
             >
               {article.category.name}
             </button>
           </div>
 
           {/* Title - clean normal header size */}
-          <h1 className="mt-2 text-lg sm:text-xl lg:text-2xl font-bold text-slate-900 dark:text-white leading-snug tracking-tight group-hover:text-blue-600 dark:group-hover:text-red-500 transition-colors">
+          <h1 className="mt-2 text-lg sm:text-xl lg:text-2xl font-bold text-slate-900 dark:text-white leading-snug tracking-tight group-hover:text-red-600 dark:group-hover:text-red-500 transition-colors">
             {article.title}
           </h1>
 
@@ -106,7 +106,7 @@ export const HeroArticle: React.FC<HeroArticleProps> = ({ article, onNavigate })
 
           {/* Read More Link */}
           <div className="mt-4">
-            <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 dark:text-red-500 group-hover:text-blue-700 dark:group-hover:text-red-400 transition-colors">
+            <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-red-600 dark:text-red-500 group-hover:text-red-700 dark:group-hover:text-red-400 transition-colors">
               Read more
               <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-1" />
             </span>

@@ -34,14 +34,14 @@ export const ArticleListView: React.FC<ArticleListViewProps> = ({
         <div>
           <button
             onClick={() => onNavigate('/')}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-blue-600 dark:text-neutral-400 dark:hover:text-red-400 mb-2 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-red-600 dark:text-neutral-400 dark:hover:text-red-400 mb-2 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>All Articles</span>
           </button>
 
           <div className="flex items-center gap-2">
-            <span className="w-1.5 h-6 bg-blue-600 dark:bg-red-600 rounded-full inline-block" />
+            <span className="w-1.5 h-6 bg-red-600 rounded-full inline-block" />
             <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
               {title}
             </h1>
@@ -62,7 +62,7 @@ export const ArticleListView: React.FC<ArticleListViewProps> = ({
         {searchQuery && (
           <button
             onClick={() => onNavigate('/')}
-            className="text-xs text-blue-600 dark:text-red-500 hover:underline self-start sm:self-auto cursor-pointer"
+            className="text-xs text-red-600 dark:text-red-500 hover:underline self-start sm:self-auto cursor-pointer"
           >
             Clear search
           </button>
@@ -123,7 +123,7 @@ export const ArticleListView: React.FC<ArticleListViewProps> = ({
             <article
               key={article.id}
               onClick={() => onNavigate(`/blog/${article.slug}`)}
-              className="group cursor-pointer flex flex-col h-full bg-white dark:bg-black rounded-xl border border-slate-200/90 dark:border-neutral-900 p-4 transition-all hover:border-blue-300 dark:hover:border-red-600/60 hover:shadow-xs"
+              className="group cursor-pointer flex flex-col h-full bg-white dark:bg-black rounded-xl border border-slate-200/90 dark:border-neutral-900 p-4 transition-all hover:border-red-300 dark:hover:border-red-600/60 hover:shadow-xs"
             >
               {/* Thumbnail */}
               <div className="relative aspect-[16/10] w-full overflow-hidden rounded-lg bg-slate-100 dark:bg-neutral-900 mb-3 shadow-2xs border border-slate-100 dark:border-neutral-900">
@@ -140,11 +140,11 @@ export const ArticleListView: React.FC<ArticleListViewProps> = ({
 
               {/* Details */}
               <div className="flex flex-col flex-1">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-red-500 mb-1.5 block">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-red-600 dark:text-red-500 mb-1.5 block">
                   {article.category.name}
                 </span>
 
-                <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-red-500 leading-snug line-clamp-2 transition-colors mb-2">
+                <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white group-hover:text-red-600 dark:group-hover:text-red-500 leading-snug line-clamp-2 transition-colors mb-2">
                   {article.title}
                 </h3>
 
@@ -161,7 +161,7 @@ export const ArticleListView: React.FC<ArticleListViewProps> = ({
                     <span>·</span>
                     <span className="shrink-0">{article.read_time}</span>
                   </div>
-                  <span className="text-blue-600 dark:text-red-500 font-semibold group-hover:translate-x-0.5 transition-transform shrink-0">
+                  <span className="text-red-600 dark:text-red-500 font-semibold group-hover:translate-x-0.5 transition-transform shrink-0">
                     Read →
                   </span>
                 </div>

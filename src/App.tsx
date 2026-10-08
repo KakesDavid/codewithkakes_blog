@@ -24,7 +24,7 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { HeroArticleSkeleton, ArticlePageSkeleton } from './components/common/Skeletons';
 import { EmptyState } from './components/common/EmptyState';
 import { ErrorState } from './components/common/ErrorState';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, ArrowUp } from 'lucide-react';
 import { Article, Category, User } from './types/blog';
 import { CookieConsentBanner } from './components/common/CookieConsentBanner';
 import { CookieSettingsModal } from './components/common/CookieSettingsModal';
@@ -49,6 +49,16 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [isSubscribeOpen, setIsSubscribeOpen] = useState(false);
   const [isCookieSettingsOpen, setIsCookieSettingsOpen] = useState(false);
+  const [showScrollTop, setShowScrollTop] = useState(false);
+
+  // Scroll position monitor for floating back-to-top button
+  useEffect(() => {
+    const handleScroll = () => {
+      setShowScrollTop(window.scrollY > 350);
+    };
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
 
   // Cookie Consent State
   const [cookieConsentState, setCookieConsentState] = useState<CookieConsentState>(() =>
@@ -220,9 +230,21 @@ export default function App() {
     return articles.filter((a) => a.id !== featuredArticle.id).slice(0, 4);
   }, [articles, featuredArticle]);
 
-  // Phase 8: Trending articles initially ranked by views
+  // Phase 8: Trending articles prioritized by recency (new ones first) then views
   const trendingArticles = useMemo(() => {
-    return [...articles].sort((a, b) => b.views - a.views).slice(0, 5);
+    return [...articles].sort((a, b) => {
+      // Normalize dates for comparison (default to epoch for missing dates)
+      const dateA = new Date(a.published_at || a.created_at || 0).getTime();
+      const dateB = new Date(b.published_at || b.created_at || 0).getTime();
+      
+      // If dates are different (even by seconds), newest one wins
+      if (dateB !== dateA) {
+        return dateB - dateA;
+      }
+      
+      // Secondary sort by views if dates are identical
+      return (b.views || 0) - (a.views || 0);
+    }).slice(0, 5);
   }, [articles]);
 
   // Active Category resolution for Category Page
@@ -344,7 +366,7 @@ export default function App() {
   }, [router.route, currentArticle, currentCategory, articles]);
 
   return (
-    <div className="min-h-screen bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors font-sans antialiased selection:bg-blue-600 selection:text-white flex flex-col justify-between w-full pt-[68px] sm:pt-[100px]">
+    <div className="min-h-screen bg-white dark:bg-black text-slate-900 dark:text-neutral-100 transition-colors font-sans antialiased selection:bg-red-600 selection:text-white flex flex-col justify-between w-full pt-[96px] lg:pt-[104px]">
       {/* Dynamic SEO Meta & Structured Data (Phase 12 & 13) */}
       <SEO {...seoConfig} />
 
@@ -363,13 +385,13 @@ export default function App() {
 
       {/* 2. Top Banner Advertisement (Phase 15: Reusable AdSlot) */}
       {!router.route.startsWith('admin') && (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full mt-4">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 w-full mt-3 sm:mt-4">
           <AdSlot type="top-banner" />
         </div>
       )}
 
       {/* 3. Main Content Area */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full py-6">
+      <main className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 w-full py-4 sm:py-6">
           {/* A. ADMIN LOGIN */}
           {router.route === 'admin-login' && (
             <AdminLogin
@@ -554,6 +576,19 @@ export default function App() {
         consentState={cookieConsentState}
         onSaveConsent={handleSaveCookiePreferences}
       />
+
+      {/* Mobile & Desktop Quick Scroll-To-Top Button */}
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          className="fixed bottom-6 right-5 z-40 p-2.5 sm:p-3 rounded-full bg-red-600 hover:bg-red-700 text-white shadow-xl transition-all hover:scale-110 active:scale-95 cursor-pointer flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-red-500 animate-fade-in"
+          title="Scroll to top"
+          aria-label="Scroll to top"
+        >
+          <ArrowUp className="w-5 h-5" />
+        </button>
+      )}
     </div>
   );
 }

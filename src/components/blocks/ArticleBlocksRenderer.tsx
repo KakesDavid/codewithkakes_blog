@@ -27,7 +27,7 @@ export const ArticleBlocksRenderer: React.FC<ArticleBlocksRendererProps> = ({ co
   }
 
   return (
-    <div className="article-content-flow space-y-1 text-slate-700 dark:text-slate-300 text-sm sm:text-base leading-relaxed break-words max-w-full overflow-hidden">
+    <div className="article-content-flow space-y-1 text-slate-700 dark:text-neutral-300 text-sm sm:text-base leading-relaxed break-words max-w-full overflow-hidden">
       {resolvedBlocks.map((block) => {
         switch (block.type) {
           case 'paragraph':

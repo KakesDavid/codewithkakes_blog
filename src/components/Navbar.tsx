@@ -141,17 +141,22 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={() => onNavigate('/')}
               className="flex items-center text-left focus:outline-none cursor-pointer"
             >
-              {/* Mobile text logo: CK */}
-              <span className="sm:hidden text-2xl font-extrabold tracking-tight">
-                <span className="text-slate-900 dark:text-white">C</span>
-                <span className="text-blue-600 dark:text-red-600">K</span>
-              </span>
+              {/* Mobile text logo: CK badge + CodeWithKakes */}
+              <div className="sm:hidden flex items-center gap-1.5">
+                <span className="w-6 h-6 rounded bg-red-600 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-2xs">
+                  CK
+                </span>
+                <span className="text-base font-extrabold tracking-tight">
+                  <span className="text-slate-900 dark:text-white">Code</span>
+                  <span className="text-red-600">WithKakes</span>
+                </span>
+              </div>
               {/* Desktop text logo: CodeWithKakes */}
               <span className="hidden sm:inline-flex items-center">
                 <span className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
                   Code
                 </span>
-                <span className="text-2xl font-extrabold tracking-tight text-blue-600 dark:text-red-600">
+                <span className="text-2xl font-extrabold tracking-tight text-red-600">
                   WithKakes
                 </span>
               </span>
@@ -449,6 +454,38 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
             </div>
           )}
+        </div>
+      </div>
+
+      {/* 3. Mobile Quick Category Bar (Horizontal swipe for instant mobile filtering) */}
+      <div className="lg:hidden w-full border-t border-slate-100 dark:border-neutral-900/80 bg-white/95 dark:bg-black/95 px-3 py-2 overflow-x-auto no-scrollbar shadow-2xs">
+        <div className="flex items-center gap-1.5 whitespace-nowrap min-w-max">
+          <button
+            onClick={() => onNavigate('/')}
+            className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors shrink-0 ${
+              isHomeActive
+                ? 'bg-red-600 text-white shadow-2xs'
+                : 'bg-slate-100 dark:bg-neutral-900 text-slate-700 dark:text-neutral-300 hover:bg-slate-200 dark:hover:bg-neutral-800'
+            }`}
+          >
+            All Stories
+          </button>
+          {categories.map((cat) => {
+            const isActive = activeCategorySlug === cat.slug;
+            return (
+              <button
+                key={cat.id}
+                onClick={() => onNavigate(`/category/${cat.slug}`)}
+                className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors shrink-0 ${
+                  isActive
+                    ? 'bg-red-600 text-white shadow-2xs'
+                    : 'bg-slate-100 dark:bg-neutral-900 text-slate-700 dark:text-neutral-300 hover:bg-slate-200 dark:hover:bg-neutral-800'
+                }`}
+              >
+                {cat.name}
+              </button>
+            );
+          })}
         </div>
       </div>
     </header>

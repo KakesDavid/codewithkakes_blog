@@ -132,14 +132,41 @@ export function parseContentToBlocks(content: string | undefined | null): Conten
       continue;
     }
 
-    // YouTube URL on its own line: https://www.youtube.com/watch?v=... or https://youtu.be/...
+    // YouTube URL or Video notation with caption:
+    // e.g. https://www.youtube.com/watch?v=... "Caption" or [Caption](https://www.youtube.com/...)
     const ytId = extractYoutubeId(item);
     if (ytId && (item.includes('youtube.com') || item.includes('youtu.be'))) {
+      let caption: string | undefined = undefined;
+      let rawUrl = item;
+
+      // Check if formatted as [Title](url)
+      const mdLinkMatch = item.match(/^\[(.*?)\]\((.*?)\)$/);
+      if (mdLinkMatch) {
+        caption = mdLinkMatch[1].trim();
+        rawUrl = mdLinkMatch[2].trim();
+      } else {
+        // Check if formatted as url "Caption"
+        const quotedMatch = item.match(/^(\S+)\s+"(.*)"$/);
+        if (quotedMatch) {
+          rawUrl = quotedMatch[1].trim();
+          caption = quotedMatch[2].trim();
+        } else if (item.includes('\n')) {
+          const lines = item.split('\n').map((l) => l.trim()).filter(Boolean);
+          const foundUrl = lines.find((l) => extractYoutubeId(l));
+          const textLine = lines.find((l) => !extractYoutubeId(l));
+          if (foundUrl) rawUrl = foundUrl;
+          if (textLine) {
+            caption = textLine.replace(/^(?:Video|Watch|Tutorial|Walkthrough):\s*/i, '').trim();
+          }
+        }
+      }
+
       blocks.push({
         id: generateBlockId(),
         type: 'youtube',
-        url: item,
+        url: rawUrl,
         videoId: ytId,
+        caption: caption || undefined,
       });
       continue;
     }

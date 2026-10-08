@@ -1,8 +1,13 @@
 import { Router } from 'express';
 import { relationalDb } from '../db/database.js';
 import { requireAuth, requireRole, AuthenticatedRequest } from '../middleware/auth.js';
+import { handleGenerate } from './aiContent.js';
 
 export const articlesRouter = Router();
+
+// POST /api/articles/generate & /api/articles/ai-generate (AI Content Generation)
+articlesRouter.post('/generate', requireAuth, requireRole(['admin', 'author']), handleGenerate);
+articlesRouter.post('/ai-generate', requireAuth, requireRole(['admin', 'author']), handleGenerate);
 
 // GET /api/articles (Public & Admin list)
 articlesRouter.get('/', (req, res) => {
@@ -67,6 +72,7 @@ articlesRouter.post('/', requireAuth, requireRole(['admin', 'author']), (req: Au
     seo_title,
     seo_description,
     tags,
+    blocks,
   } = req.body;
 
   if (!title || !content || !category_id) {
@@ -90,6 +96,7 @@ articlesRouter.post('/', requireAuth, requireRole(['admin', 'author']), (req: Au
       seo_title,
       seo_description,
       tags: Array.isArray(tags) ? tags : [],
+      blocks: Array.isArray(blocks) ? blocks : undefined,
     });
 
     res.status(201).json({

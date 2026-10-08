@@ -120,6 +120,18 @@ export interface Article {
   published_at?: string;
   created_at: string;
   updated_at: string;
+  research_id?: string;
+  research_summary?: string;
+  research_sources?: any[];
+  verification_notes?: string[];
+  media_suggestions?: any[];
+  internal_link_suggestions?: any[];
+  ai_metadata?: {
+    model_used?: string;
+    grounding_used?: boolean;
+    researched_at?: string;
+    generated_at?: string;
+  };
 }
 
 export interface NewsletterSubscriber {

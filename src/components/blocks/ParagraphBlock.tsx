@@ -12,7 +12,7 @@ export const ParagraphBlock: React.FC<ParagraphBlockProps> = ({ block }) => {
   }
 
   return (
-    <p className="text-slate-700 dark:text-slate-300 text-sm sm:text-base leading-relaxed break-words my-3.5">
+    <p className="text-slate-700 dark:text-neutral-300 text-sm sm:text-base leading-relaxed break-words my-3.5">
       <InlineText text={block.text} />
     </p>
   );

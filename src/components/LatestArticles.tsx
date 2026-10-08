@@ -23,7 +23,7 @@ export const LatestArticles: React.FC<LatestArticlesProps> = ({
       <div className="flex items-center justify-between mb-5">
         <div className="flex items-center gap-2">
           {/* Accent indicator */}
-          <span className="w-1.5 h-5 bg-blue-600 dark:bg-red-600 rounded-full inline-block" />
+          <span className="w-1.5 h-5 bg-red-600 rounded-full inline-block" />
           <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
             Latest Articles
           </h2>
@@ -31,7 +31,7 @@ export const LatestArticles: React.FC<LatestArticlesProps> = ({
 
         <button
           onClick={onViewAll || (() => onNavigate('/search'))}
-          className="text-xs sm:text-sm font-semibold text-blue-600 dark:text-red-500 hover:text-blue-700 dark:hover:text-red-400 flex items-center gap-1 transition-colors cursor-pointer"
+          className="text-xs sm:text-sm font-semibold text-red-600 dark:text-red-500 hover:text-red-700 dark:hover:text-red-400 flex items-center gap-1 transition-colors cursor-pointer"
         >
           View all
           <ArrowRight className="w-3.5 h-3.5" />
@@ -82,13 +82,13 @@ export const LatestArticles: React.FC<LatestArticlesProps> = ({
                     e.stopPropagation();
                     onNavigate(`/category/${article.category.slug}`);
                   }}
-                  className="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-red-500 hover:text-blue-700 dark:hover:text-red-400 text-left mb-1.5 cursor-pointer"
+                  className="text-[11px] font-bold uppercase tracking-wider text-red-600 dark:text-red-500 hover:text-red-700 dark:hover:text-red-400 text-left mb-1.5 cursor-pointer"
                 >
                   {article.category.name}
                 </button>
 
                 {/* Title */}
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-red-500 leading-snug line-clamp-2 transition-colors mb-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-red-600 dark:group-hover:text-red-500 leading-snug line-clamp-2 transition-colors mb-2">
                   {article.title}
                 </h3>
 

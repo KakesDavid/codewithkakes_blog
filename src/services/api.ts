@@ -1,4 +1,5 @@
 import { Article, Category, Tag, NewsletterSubscriber, DashboardStats, User } from '../types/blog';
+import { ResearchReport, GeneratedArticleResult } from '../types/aiContent';
 import {
   getArticlesFromFirestore,
   getArticleBySlugFromFirestore,
@@ -301,5 +302,104 @@ export const api = {
       created_at: '2026-01-01T00:00:00.000Z',
       updated_at: '2026-01-01T00:00:00.000Z',
     };
+  },
+
+  // --- AI CONTENT STUDIO (Stage 1 Research & Stage 2 Article Generation) ---
+  async aiResearchTopic(
+    params: {
+      topic: string;
+      contentType?: string;
+      targetLength?: string;
+      researchDepth?: string;
+      categoryId?: string;
+      additionalInstructions?: string;
+    },
+    token: string
+  ): Promise<ResearchReport> {
+    const res = await fetch('/api/admin/ai-content/research', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(params),
+    });
+
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to research topic.');
+    }
+    return json.data;
+  },
+
+  async aiGenerateArticle(
+    params: {
+      researchId?: string;
+      research?: ResearchReport;
+      topic?: string;
+      contentType?: string;
+      targetLength?: string;
+      researchDepth?: string;
+      categoryId?: string;
+      additionalInstructions?: string;
+    },
+    token: string
+  ): Promise<{ article: Article; generated: GeneratedArticleResult }> {
+    const res = await fetch('/api/admin/ai-content/generate', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(params),
+    });
+
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to generate article from research.');
+    }
+    return json.data;
+  },
+
+  async aiGetResearchSessions(token: string): Promise<ResearchReport[]> {
+    const res = await fetch('/api/admin/ai-content/sessions', {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to load research sessions.');
+    }
+    return json.data || [];
+  },
+
+  async aiGetResearchSession(id: string, token: string): Promise<ResearchReport> {
+    const res = await fetch(`/api/admin/ai-content/sessions/${id}`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to load research session.');
+    }
+    return json.data;
+  },
+
+  async aiDeleteResearchSession(id: string, token: string): Promise<void> {
+    const res = await fetch(`/api/admin/ai-content/sessions/${id}`, {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to delete research session.');
+    }
   },
 };

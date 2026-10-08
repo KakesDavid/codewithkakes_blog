@@ -15,7 +15,7 @@ export const ListBlock: React.FC<ListBlockProps> = ({ block }) => {
 
   if (block.ordered) {
     return (
-      <ol className="list-decimal list-inside space-y-2 pl-2 my-4 text-slate-700 dark:text-slate-300 text-sm sm:text-base leading-relaxed">
+      <ol className="list-decimal list-inside space-y-2 pl-2 my-4 text-slate-700 dark:text-neutral-300 text-sm sm:text-base leading-relaxed">
         {validItems.map((item, idx) => (
           <li key={idx} className="pl-1 leading-relaxed">
             <InlineText text={item} />
@@ -26,7 +26,7 @@ export const ListBlock: React.FC<ListBlockProps> = ({ block }) => {
   }
 
   return (
-    <ul className="list-disc list-inside space-y-2 pl-2 my-4 text-slate-700 dark:text-slate-300 text-sm sm:text-base leading-relaxed">
+    <ul className="list-disc list-inside space-y-2 pl-2 my-4 text-slate-700 dark:text-neutral-300 text-sm sm:text-base leading-relaxed">
       {validItems.map((item, idx) => (
         <li key={idx} className="pl-1 leading-relaxed">
           <InlineText text={item} />

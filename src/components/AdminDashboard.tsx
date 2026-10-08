@@ -28,11 +28,14 @@ import {
   Quote,
   Link as LinkIcon,
   Upload,
+  Sparkles,
+  AlertTriangle,
 } from 'lucide-react';
 import { Article, Category, Tag, NewsletterSubscriber, DashboardStats, User, ContentBlock } from '../types/blog';
 import { api } from '../services/api';
 import { AnalyticsSummary } from '../services/analytics';
 import { resetCookieConsent, CURRENT_CONSENT_VERSION } from '../utils/cookieConsent';
+import { AiContentStudio } from './admin/AiContentStudio';
 import { DashboardStatsSkeleton, TableSkeleton } from './common/Skeletons';
 import { EmptyState } from './common/EmptyState';
 import { ErrorState } from './common/ErrorState';
@@ -69,7 +72,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onRefreshData,
   token,
 }) => {
-  type Section = 'dashboard' | 'articles' | 'editor' | 'categories' | 'tags' | 'media' | 'newsletter' | 'settings';
+  type Section = 'dashboard' | 'articles' | 'ai-content' | 'editor' | 'categories' | 'tags' | 'media' | 'newsletter' | 'settings';
   const [activeSection, setActiveSection] = useState<Section>('dashboard');
 
   // Stats & Data
@@ -101,6 +104,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [formIsFeatured, setFormIsFeatured] = useState(false);
   const [formSeoTitle, setFormSeoTitle] = useState('');
   const [formSeoDescription, setFormSeoDescription] = useState('');
+  const [formVerificationNotes, setFormVerificationNotes] = useState<string[]>([]);
+  const [formResearchSources, setFormResearchSources] = useState<any[]>([]);
+  const [formMediaSuggestions, setFormMediaSuggestions] = useState<any[]>([]);
 
   // Filter and Error States
   const [adminError, setAdminError] = useState<string | null>(null);
@@ -109,6 +115,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Cloudinary State
   const [cloudinaryStatus, setCloudinaryStatus] = useState<CloudinaryStatus | null>(null);
   const [uploadingFeatured, setUploadingFeatured] = useState(false);
+  const [uploadingToLibrary, setUploadingToLibrary] = useState(false);
+  const [uploadedMedia, setUploadedMedia] = useState<{ name: string; url: string }[]>([]);
 
   const handleFeaturedImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -130,6 +138,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       });
     } finally {
       setUploadingFeatured(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleLibraryImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingToLibrary(true);
+    setFeedback(null);
+    try {
+      const res = await uploadToCloudinary(file, token);
+      setUploadedMedia((prev) => [{ name: file.name, url: res.secure_url }, ...prev]);
+      setFeedback({
+        type: 'success',
+        message: 'Image added to session library successfully!',
+      });
+    } catch (err: any) {
+      setFeedback({
+        type: 'error',
+        message: err.message || 'Failed to upload image.',
+      });
+    } finally {
+      setUploadingToLibrary(false);
       e.target.value = '';
     }
   };
@@ -233,6 +265,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setFormIsFeatured(false);
     setFormSeoTitle('');
     setFormSeoDescription('');
+    setFormVerificationNotes([]);
+    setFormResearchSources([]);
+    setFormMediaSuggestions([]);
     setActiveSection('editor');
   };
 
@@ -254,6 +289,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setFormIsFeatured(art.is_featured);
     setFormSeoTitle(art.seo_title || '');
     setFormSeoDescription(art.seo_description || '');
+    setFormVerificationNotes(art.verification_notes || []);
+    setFormResearchSources(art.research_sources || []);
+    setFormMediaSuggestions(art.media_suggestions || []);
     setActiveSection('editor');
   };
 
@@ -360,7 +398,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   return (
     <div className="w-full space-y-6 pb-20 animate-fade-in">
       {/* 1. Header Bar */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+      <div className="bg-white dark:bg-black border border-slate-200 dark:border-neutral-900 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-sm">
             CWK
@@ -369,8 +407,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <h1 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-tight">
               CodeWithKakes CMS Dashboard
             </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Logged in as <span className="font-semibold text-slate-700 dark:text-slate-200">{currentUser.name}</span> ({currentUser.role})
+            <p className="text-xs text-slate-500 dark:text-neutral-400">
+              Logged in as <span className="font-semibold text-slate-700 dark:text-neutral-200">{currentUser.name}</span> ({currentUser.role})
             </p>
           </div>
         </div>
@@ -378,7 +416,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <div className="flex items-center gap-2 flex-wrap">
           <button
             onClick={() => onNavigate('/')}
-            className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-neutral-900 text-slate-600 dark:text-neutral-300 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <ExternalLink className="w-3.5 h-3.5" />
             <span>Public Website</span>
@@ -422,10 +460,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       {/* 3. Navigation Tabs (Phase 4: Dashboard, Articles, Categories, Tags, Media, Newsletter, Settings) */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold scrollbar-none">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-slate-200 dark:border-neutral-900 text-xs font-semibold scrollbar-none">
         {[
           { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
           { id: 'articles', label: `Articles (${allArticles.length})`, icon: FileText },
+          { id: 'ai-content', label: 'AI Content Studio', icon: Sparkles },
           { id: 'editor', label: editingArticleId ? 'Edit Article' : 'Editor', icon: Edit },
           { id: 'categories', label: `Categories (${categories.length})`, icon: FolderTree },
           { id: 'tags', label: `Tags (${allTags.length})`, icon: TagIcon },
@@ -442,7 +481,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               className={`px-3 py-2 rounded-lg flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer ${
                 isActive
                   ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  : 'text-slate-600 dark:text-neutral-400 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -467,7 +506,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         loading ? (
           <div className="space-y-6">
             <DashboardStatsSkeleton />
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden p-4 shadow-xs">
+            <div className="bg-white dark:bg-black border border-slate-200 dark:border-neutral-900 rounded-xl overflow-hidden p-4 shadow-xs">
               <TableSkeleton rows={4} />
             </div>
           </div>
@@ -483,7 +522,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="space-y-6">
             {/* Statistics Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-neutral-900 bg-white dark:bg-black">
                 <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
                   Total Articles
                 </span>
@@ -492,7 +531,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-neutral-900 bg-white dark:bg-black">
                 <span className="text-[11px] font-semibold text-emerald-600 uppercase tracking-wider block">
                   Published
                 </span>
@@ -501,7 +540,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-neutral-900 bg-white dark:bg-black">
                 <span className="text-[11px] font-semibold text-amber-600 uppercase tracking-wider block">
                   Drafts
                 </span>
@@ -510,7 +549,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-neutral-900 bg-white dark:bg-black">
                 <span className="text-[11px] font-semibold text-blue-600 uppercase tracking-wider block">
                   Total Views
                 </span>
@@ -519,7 +558,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-neutral-900 bg-white dark:bg-black">
                 <span className="text-[11px] font-semibold text-cyan-600 uppercase tracking-wider block">
                   Unique Visitors
                 </span>
@@ -530,7 +569,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 col-span-2 sm:col-span-1">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-neutral-900 bg-white dark:bg-black col-span-2 sm:col-span-1">
                 <span className="text-[11px] font-semibold text-purple-600 uppercase tracking-wider block">
                   Subscribers
                 </span>
@@ -541,8 +580,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             {/* Recent Articles Table */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs">
-              <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <div className="bg-white dark:bg-black border border-slate-200 dark:border-neutral-900 rounded-xl overflow-hidden shadow-xs">
+              <div className="p-4 border-b border-slate-100 dark:border-neutral-900 flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   Recent Articles
                 </h3>
@@ -556,7 +595,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 border-b border-slate-100 dark:border-slate-800">
+                  <thead className="bg-slate-50 dark:bg-neutral-900/60 text-slate-500 border-b border-slate-100 dark:border-neutral-900">
                     <tr>
                       <th className="py-2.5 px-4 font-semibold">Title</th>
                       <th className="py-2.5 px-4 font-semibold">Category</th>
@@ -606,19 +645,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {/* --- SECTION 2: ARTICLES MANAGEMENT (Phase 5) --- */}
       {activeSection === 'articles' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs">
-          <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-white dark:bg-black border border-slate-200 dark:border-neutral-900 rounded-xl overflow-hidden shadow-xs">
+          <div className="p-4 border-b border-slate-100 dark:border-neutral-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 All Publications & Articles
               </h3>
-              <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg text-xs font-semibold">
+              <div className="flex items-center gap-1 bg-slate-100 dark:bg-neutral-900 p-0.5 rounded-lg text-xs font-semibold">
                 <button
                   onClick={() => setArticleFilter('all')}
                   className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
                     articleFilter === 'all'
-                      ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400'
+                      ? 'bg-white dark:bg-black text-blue-600 shadow-2xs'
+                      : 'text-slate-600 dark:text-neutral-400'
                   }`}
                 >
                   All ({allArticles.length})
@@ -627,8 +666,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onClick={() => setArticleFilter('published')}
                   className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
                     articleFilter === 'published'
-                      ? 'bg-white dark:bg-slate-900 text-emerald-600 shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400'
+                      ? 'bg-white dark:bg-black text-emerald-600 shadow-2xs'
+                      : 'text-slate-600 dark:text-neutral-400'
                   }`}
                 >
                   Published ({allArticles.filter((a) => a.status === 'published').length})
@@ -637,8 +676,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onClick={() => setArticleFilter('draft')}
                   className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
                     articleFilter === 'draft'
-                      ? 'bg-white dark:bg-slate-900 text-amber-600 shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400'
+                      ? 'bg-white dark:bg-black text-amber-600 shadow-2xs'
+                      : 'text-slate-600 dark:text-neutral-400'
                   }`}
                 >
                   Drafts ({allArticles.filter((a) => a.status === 'draft').length})
@@ -685,7 +724,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 border-b border-slate-100 dark:border-slate-800">
+                <thead className="bg-slate-50 dark:bg-neutral-900/60 text-slate-500 border-b border-slate-100 dark:border-neutral-900">
                   <tr>
                     <th className="py-3 px-4 font-semibold">Article</th>
                     <th className="py-3 px-4 font-semibold">Category</th>
@@ -718,7 +757,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             </div>
                           </div>
                         </td>
-                        <td className="py-3.5 px-4 font-medium text-slate-700 dark:text-slate-300">
+                        <td className="py-3.5 px-4 font-medium text-slate-700 dark:text-neutral-300">
                           {art.category.name}
                         </td>
                         <td className="py-3.5 px-4">
@@ -733,10 +772,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             {art.status}
                           </span>
                         </td>
-                        <td className="py-3.5 px-4 text-slate-600 dark:text-slate-400">
+                        <td className="py-3.5 px-4 text-slate-600 dark:text-neutral-400">
                           {art.author.name}
                         </td>
-                        <td className="py-3.5 px-4 tabular-nums text-slate-600 dark:text-slate-400">
+                        <td className="py-3.5 px-4 tabular-nums text-slate-600 dark:text-neutral-400">
                           {art.views.toLocaleString()}
                         </td>
                         <td className="py-3.5 px-4 text-slate-500">
@@ -783,10 +822,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
+      {/* --- SECTION: AI CONTENT STUDIO --- */}
+      {activeSection === 'ai-content' && (
+        <AiContentStudio
+          categories={categories}
+          token={token}
+          onOpenDraft={(draft) => {
+            handleOpenEdit(draft);
+          }}
+          onRefreshArticles={loadAdminData}
+        />
+      )}
+
       {/* --- SECTION 3: ARTICLE EDITOR (Phase 6) --- */}
       {activeSection === 'editor' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-7 space-y-6 shadow-xs">
-          <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
+        <div className="bg-white dark:bg-black border border-slate-200 dark:border-neutral-900 rounded-xl p-5 sm:p-7 space-y-6 shadow-xs">
+          <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-neutral-900">
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 {editingArticleId ? 'Edit Article' : 'Compose New Article'}
@@ -799,9 +850,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                onClick={() => setActiveSection('ai-content')}
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-50 dark:bg-red-950/40 border border-blue-200 dark:border-red-900/60 text-blue-700 dark:text-red-400 hover:bg-blue-100 dark:hover:bg-red-900/40 transition-colors cursor-pointer flex items-center gap-1.5"
+                title="Open AI Content Studio to draft with research"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Generate with AI</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => handleSaveArticle('draft')}
                 disabled={saving}
-                className="px-3.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="px-3.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 Save as Draft
               </button>
@@ -817,11 +877,64 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           </div>
 
+          {/* AI Research & Editorial Check (Section 41) */}
+          {(formVerificationNotes.length > 0 || formResearchSources.length > 0) && (
+            <div className="p-4 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 space-y-3">
+              <div className="flex items-center justify-between text-xs font-bold text-amber-900 dark:text-amber-300">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-500" />
+                  <span>EDITORIAL CHECK & RESEARCH VERIFICATION</span>
+                </div>
+                <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-900 text-amber-800 dark:text-amber-200">
+                  AI Generated Draft
+                </span>
+              </div>
+
+              {formVerificationNotes.length > 0 && (
+                <div className="space-y-1">
+                  <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-400 block">
+                    Facts to Verify Before Publishing:
+                  </span>
+                  <ul className="space-y-1 text-xs text-amber-900 dark:text-amber-200">
+                    {formVerificationNotes.map((note, idx) => (
+                      <li key={idx} className="flex items-start gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mt-1.5 shrink-0" />
+                        <span>{note}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {formResearchSources.length > 0 && (
+                <div className="pt-2 border-t border-amber-200/60 dark:border-amber-900/40 text-xs">
+                  <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-400 block mb-1">
+                    Research Sources Used ({formResearchSources.length}):
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {formResearchSources.map((src: any, idx: number) => (
+                      <a
+                        key={idx}
+                        href={src.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white dark:bg-neutral-900 border border-amber-200 dark:border-neutral-800 text-[11px] text-slate-800 dark:text-neutral-200 hover:text-blue-600 dark:hover:text-red-400 transition-colors"
+                      >
+                        <span className="font-medium truncate max-w-[150px]">{src.title || src.domain}</span>
+                        <ExternalLink className="w-3 h-3 text-slate-400" />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Main Details (Col 1 & 2) */}
             <div className="lg:col-span-2 space-y-4">
               <div>
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-neutral-300 block mb-1">
                   Title *
                 </label>
                 <input
@@ -829,12 +942,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   placeholder="e.g. How to Build Autonomous AI Agents with TypeScript"
                   value={formTitle}
                   onChange={(e) => handleTitleChange(e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  className="w-full px-3.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-neutral-300 block mb-1">
                   URL Slug (/blog/[slug]) *
                 </label>
                 <input
@@ -842,12 +955,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   placeholder="how-to-build-autonomous-ai-agents-with-typescript"
                   value={formSlug}
                   onChange={(e) => setFormSlug(e.target.value)}
-                  className="w-full px-3.5 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
+                  className="w-full px-3.5 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-neutral-300 block mb-1">
                   Excerpt *
                 </label>
                 <textarea
@@ -855,7 +968,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   placeholder="Brief summary displayed on cards..."
                   value={formExcerpt}
                   onChange={(e) => setFormExcerpt(e.target.value)}
-                  className="w-full px-3.5 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
+                  className="w-full px-3.5 py-2 text-xs rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white"
                 />
               </div>
 
@@ -870,19 +983,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
 
               {/* SEO Meta Box */}
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850 space-y-4">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-neutral-900 bg-slate-50/50 dark:bg-neutral-950 space-y-4">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-900 dark:text-white block">
                     Search Engine Optimization & Social Sharing
                   </span>
-                  <span className="text-[10px] bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 px-2 py-0.5 rounded font-medium">
+                  <span className="text-[10px] bg-blue-100 dark:bg-red-950/50/40 text-blue-700 dark:text-blue-300 px-2 py-0.5 rounded font-medium">
                     Live SEO Preview
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
-                    <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block mb-1">
+                    <label className="text-[11px] font-semibold text-slate-600 dark:text-neutral-400 block mb-1">
                       SEO Title (Defaults to article title)
                     </label>
                     <input
@@ -890,11 +1003,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       value={formSeoTitle}
                       onChange={(e) => setFormSeoTitle(e.target.value)}
                       placeholder="e.g. Building Autonomous AI Agents"
-                      className="w-full px-3 py-1.5 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                      className="w-full px-3 py-1.5 text-xs rounded border border-slate-200 dark:border-neutral-800 bg-white dark:bg-black text-slate-900 dark:text-white"
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block mb-1">
+                    <label className="text-[11px] font-semibold text-slate-600 dark:text-neutral-400 block mb-1">
                       SEO Description (Defaults to excerpt)
                     </label>
                     <input
@@ -902,36 +1015,36 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       value={formSeoDescription}
                       onChange={(e) => setFormSeoDescription(e.target.value)}
                       placeholder="Meta description for search and social cards..."
-                      className="w-full px-3 py-1.5 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                      className="w-full px-3 py-1.5 text-xs rounded border border-slate-200 dark:border-neutral-800 bg-white dark:bg-black text-slate-900 dark:text-white"
                     />
                   </div>
                 </div>
 
                 {/* Live Previews Container */}
-                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="pt-2 border-t border-slate-200 dark:border-neutral-900 grid grid-cols-1 md:grid-cols-2 gap-4">
                   {/* 1. Google / Search Engine Preview */}
-                  <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-750 bg-white dark:bg-slate-900 space-y-1 text-left">
-                    <span className="text-[10px] uppercase font-extrabold tracking-wider text-slate-400 dark:text-slate-500 block mb-1">
+                  <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-750 bg-white dark:bg-black space-y-1 text-left">
+                    <span className="text-[10px] uppercase font-extrabold tracking-wider text-slate-400 dark:text-neutral-500 block mb-1">
                       Google / Search Result Preview
                     </span>
-                    <div className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
+                    <div className="text-[11px] text-slate-600 dark:text-neutral-400 truncate">
                       https://codewithkakes.com › blog › {formSlug || 'article-slug'}
                     </div>
-                    <div className="text-sm font-semibold text-blue-700 dark:text-blue-400 line-clamp-1 hover:underline cursor-pointer">
+                    <div className="text-sm font-semibold text-blue-700 dark:text-red-400 line-clamp-1 hover:underline cursor-pointer">
                       {formSeoTitle || formTitle || 'Article Title'} | CodeWithKakes
                     </div>
-                    <div className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-snug">
+                    <div className="text-xs text-slate-600 dark:text-neutral-300 line-clamp-2 leading-snug">
                       {formSeoDescription || formExcerpt || 'Article summary description will appear here in Google search result cards...'}
                     </div>
                   </div>
 
                   {/* 2. Social Share Card Preview (WhatsApp / Telegram / Facebook / X) */}
-                  <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-750 bg-white dark:bg-slate-900 text-left overflow-hidden">
-                    <span className="text-[10px] uppercase font-extrabold tracking-wider text-slate-400 dark:text-slate-500 block mb-1">
+                  <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-750 bg-white dark:bg-black text-left overflow-hidden">
+                    <span className="text-[10px] uppercase font-extrabold tracking-wider text-slate-400 dark:text-neutral-500 block mb-1">
                       Social Share Card Preview (WhatsApp / X / Telegram)
                     </span>
-                    <div className="rounded-md border border-slate-200 dark:border-slate-800 overflow-hidden bg-slate-50 dark:bg-slate-950">
-                      <div className="aspect-[16/9] w-full bg-slate-200 dark:bg-slate-800 overflow-hidden relative">
+                    <div className="rounded-md border border-slate-200 dark:border-neutral-900 overflow-hidden bg-slate-50 dark:bg-black">
+                      <div className="aspect-[16/9] w-full bg-slate-200 dark:bg-neutral-900 overflow-hidden relative">
                         <img
                           src={formImage || '/kakes_david.jpeg'}
                           alt={formTitle || 'Article'}
@@ -948,7 +1061,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <div className="text-xs font-bold text-slate-900 dark:text-white line-clamp-1">
                           {formSeoTitle || formTitle || 'Article Title'} | CodeWithKakes
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 leading-tight">
+                        <div className="text-[11px] text-slate-500 dark:text-neutral-400 line-clamp-2 leading-tight">
                           {formSeoDescription || formExcerpt || 'Article description text will render on social cards.'}
                         </div>
                       </div>
@@ -961,13 +1074,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {/* Sidebar Settings (Col 3) */}
             <div className="space-y-4">
               <div>
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-neutral-300 block mb-1">
                   Category *
                 </label>
                 <select
                   value={formCategoryId}
                   onChange={(e) => setFormCategoryId(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white"
                 >
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -979,10 +1092,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
                     Featured Image URL
                   </label>
-                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 rounded-lg text-xs font-semibold cursor-pointer transition-colors shadow-2xs">
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-blue-50 hover:bg-blue-100 dark:bg-red-950/60/60 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-red-900 rounded-lg text-xs font-semibold cursor-pointer transition-colors shadow-2xs">
                     <Upload className="w-3.5 h-3.5" />
                     <span>{uploadingFeatured ? 'Uploading...' : 'Upload Image'}</span>
                     <input
@@ -1000,10 +1113,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   placeholder="Paste image URL here"
                   value={formImage}
                   onChange={(e) => setFormImage(e.target.value)}
-                  className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white mb-2"
+                  className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white mb-2"
                 />
 
-                <div className="aspect-[16/10] w-full rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 mb-2">
+                <div className="aspect-[16/10] w-full rounded-lg overflow-hidden bg-slate-100 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-900 mb-2">
                   <img
                     src={formImage}
                     alt="Preview"
@@ -1021,7 +1134,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       key={m.url}
                       type="button"
                       onClick={() => setFormImage(m.url)}
-                      className="text-[10px] p-1 border rounded text-left truncate hover:border-blue-500 cursor-pointer text-slate-600 dark:text-slate-300"
+                      className="text-[10px] p-1 border rounded text-left truncate hover:border-blue-500 cursor-pointer text-slate-600 dark:text-neutral-300"
                     >
                       {m.name}
                     </button>
@@ -1030,7 +1143,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-neutral-300 block mb-1">
                   Tags (comma separated)
                 </label>
                 <input
@@ -1038,12 +1151,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   placeholder="AI, DevTools, Python, Security, Tutorials"
                   value={formTags}
                   onChange={(e) => setFormTags(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white"
                 />
               </div>
 
-              <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40">
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-800 dark:text-slate-200">
+              <div className="p-3.5 rounded-lg border border-slate-200 dark:border-neutral-900 bg-slate-50/50 dark:bg-neutral-900/40">
+                <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-800 dark:text-neutral-200">
                   <input
                     type="checkbox"
                     checked={formIsFeatured}
@@ -1061,7 +1174,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* --- SECTION 4: CATEGORIES MANAGEMENT --- */}
       {activeSection === 'categories' && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="md:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs">
+          <div className="md:col-span-2 bg-white dark:bg-black border border-slate-200 dark:border-neutral-900 rounded-xl p-5 shadow-xs">
             <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-4">
               Database-Driven Categories
             </h3>
@@ -1088,13 +1201,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           </div>
 
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs">
+          <div className="bg-white dark:bg-black border border-slate-200 dark:border-neutral-900 rounded-xl p-5 shadow-xs">
             <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-3">
               Add New Category
             </h3>
             <form onSubmit={handleCreateCategory} className="space-y-3">
               <div>
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-neutral-300 block mb-1">
                   Category Name
                 </label>
                 <input
@@ -1103,12 +1216,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   value={newCatName}
                   onChange={(e) => setNewCatName(e.target.value)}
                   required
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-neutral-300 block mb-1">
                   Description
                 </label>
                 <textarea
@@ -1116,7 +1229,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   placeholder="Short description..."
                   value={newCatDesc}
                   onChange={(e) => setNewCatDesc(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white"
                 />
               </div>
 
@@ -1133,7 +1246,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {/* --- SECTION 5: TAGS --- */}
       {activeSection === 'tags' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs">
+        <div className="bg-white dark:bg-black border border-slate-200 dark:border-neutral-900 rounded-xl p-5 shadow-xs">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-4">
             Tags in Database ({allTags.length})
           </h3>
@@ -1141,7 +1254,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {allTags.map((tag) => (
               <span
                 key={tag.id}
-                className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-medium"
+                className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-neutral-900 text-slate-800 dark:text-neutral-200 text-xs font-medium"
               >
                 #{tag.name}
               </span>
@@ -1152,23 +1265,76 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {/* --- SECTION 6: MEDIA --- */}
       {activeSection === 'media' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs space-y-4">
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-            Media Library & Featured Image Assets
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+        <div className="bg-white dark:bg-black border border-slate-200 dark:border-neutral-900 rounded-xl p-5 shadow-xs space-y-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Media Library & Featured Image Assets
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">Manage and upload visual assets for your technical publications.</p>
+            </div>
+            
+            <label className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 dark:bg-red-600 dark:hover:bg-red-700 text-white rounded-lg text-xs font-bold cursor-pointer transition-colors shadow-sm">
+              <Upload className="w-3.5 h-3.5" />
+              <span>{uploadingToLibrary ? 'Uploading...' : 'Upload to Library'}</span>
+              <input
+                type="file"
+                accept="image/*"
+                disabled={uploadingToLibrary}
+                onChange={handleLibraryImageUpload}
+                className="hidden"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            {/* User Uploaded Media */}
+            {uploadedMedia.map((item, idx) => (
+              <div
+                key={`user-${idx}`}
+                className="group relative rounded-xl border-2 border-blue-100 dark:border-red-900/30 overflow-hidden bg-white dark:bg-neutral-900/40 p-2 transition-all hover:shadow-md"
+              >
+                <div className="aspect-[16/10] w-full rounded-lg overflow-hidden mb-2 relative">
+                  <img src={item.url} alt={item.name} className="w-full h-full object-cover" />
+                  <div className="absolute inset-0 bg-blue-600/10 dark:bg-red-600/10 opacity-0 group-hover:opacity-100 transition-opacity" />
+                </div>
+                <p className="text-[11px] font-bold text-slate-900 dark:text-white truncate">{item.name}</p>
+                <div className="flex items-center gap-1.5 mt-1">
+                   <span className="text-[9px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-600 dark:bg-red-950/40 dark:text-red-400 font-bold uppercase tracking-wider">New Upload</span>
+                   <button 
+                    onClick={() => {
+                      navigator.clipboard.writeText(item.url);
+                      setFeedback({ type: 'success', message: 'Image URL copied to clipboard!' });
+                    }}
+                    className="text-[10px] text-slate-400 hover:text-blue-600 dark:hover:text-red-400 transition-colors ml-auto flex items-center gap-1"
+                   >
+                     <LinkIcon className="w-2.5 h-2.5" />
+                     Copy URL
+                   </button>
+                </div>
+              </div>
+            ))}
+
+            {/* Sample/Default Media */}
             {SAMPLE_MEDIA.map((item) => (
               <div
                 key={item.url}
-                className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-slate-50 dark:bg-slate-800/40 p-2"
+                className="group rounded-xl border border-slate-200 dark:border-neutral-900 overflow-hidden bg-slate-50 dark:bg-neutral-900/40 p-2 transition-all hover:bg-slate-100 dark:hover:bg-neutral-800/40"
               >
                 <div className="aspect-[16/10] w-full rounded-lg overflow-hidden mb-2">
                   <img src={item.url} alt={item.name} className="w-full h-full object-cover" />
                 </div>
-                <p className="text-xs font-bold text-slate-900 dark:text-white">{item.name}</p>
-                <span className="text-[10px] text-slate-400 font-mono truncate block mt-0.5">
-                  {item.url}
-                </span>
+                <p className="text-[11px] font-bold text-slate-900 dark:text-white truncate">{item.name}</p>
+                <button 
+                  onClick={() => {
+                    navigator.clipboard.writeText(item.url);
+                    setFeedback({ type: 'success', message: 'Asset URL copied to clipboard!' });
+                  }}
+                  className="text-[10px] text-slate-400 hover:text-blue-600 dark:hover:text-red-400 transition-colors mt-1 flex items-center gap-1"
+                >
+                  <LinkIcon className="w-2.5 h-2.5" />
+                  Copy URL
+                </button>
               </div>
             ))}
           </div>
@@ -1177,7 +1343,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {/* --- SECTION 7: NEWSLETTER SUBSCRIBERS --- */}
       {activeSection === 'newsletter' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs">
+        <div className="bg-white dark:bg-black border border-slate-200 dark:border-neutral-900 rounded-xl p-5 shadow-xs">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -1185,7 +1351,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </h3>
               <p className="text-xs text-slate-500">Collected from public subscription cards and modals.</p>
             </div>
-            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
+            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 dark:bg-red-950/60 dark:text-red-300">
               {subscribers.length} total
             </span>
           </div>
@@ -1205,7 +1371,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 border-b border-slate-100 dark:border-slate-800">
+                <thead className="bg-slate-50 dark:bg-neutral-900 text-slate-500 border-b border-slate-100 dark:border-neutral-900">
                   <tr>
                     <th className="py-2.5 px-3 font-semibold">Email</th>
                     <th className="py-2.5 px-3 font-semibold">Name</th>
@@ -1213,7 +1379,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <th className="py-2.5 px-3 font-semibold">Subscribed Date</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tbody className="divide-y divide-slate-100 dark:divide-neutral-900">
                   {subscribers.map((sub) => (
                     <tr key={sub.id}>
                       <td className="py-3 px-3 font-medium text-slate-900 dark:text-white">
@@ -1239,7 +1405,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {/* --- SECTION 8: SETTINGS --- */}
       {activeSection === 'settings' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs space-y-6">
+        <div className="bg-white dark:bg-black border border-slate-200 dark:border-neutral-900 rounded-xl p-5 shadow-xs space-y-6">
           <div>
             <h3 className="text-sm font-bold text-slate-900 dark:text-white">
               Publication Settings & Privacy
@@ -1249,8 +1415,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </p>
           </div>
 
+          {/* Gemini AI Content Studio Configuration Card */}
+          <div className="p-4 rounded-xl border border-slate-200 dark:border-neutral-900 bg-slate-50/50 dark:bg-neutral-950/40 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-red-500" />
+                <span>Gemini AI Content Engine</span>
+              </span>
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                Key: GEMINI_KEY
+              </span>
+            </div>
+            <p className="text-xs text-slate-600 dark:text-neutral-400 leading-relaxed">
+              Automated topic research with live Google Search Grounding and structured article drafting uses your Gemini key configured via the environment variable <code className="text-[11px] bg-slate-200 dark:bg-neutral-900 px-1 py-0.5 rounded font-mono font-bold text-red-600 dark:text-red-400">GEMINI_KEY</code>:
+            </p>
+            <div className="bg-slate-900 text-slate-200 p-3 rounded-lg font-mono text-[11px] space-y-1 overflow-x-auto select-all">
+              <div><span className="text-red-400">GEMINI_KEY</span>="your_gemini_api_key"</div>
+            </div>
+          </div>
+
           {/* Cloudinary Integration Status Card */}
-          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850/40 space-y-3">
+          <div className="p-4 rounded-xl border border-slate-200 dark:border-neutral-900 bg-slate-50/50 dark:bg-neutral-950/40 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <ImageIcon className="w-4 h-4 text-blue-600" />
@@ -1268,7 +1453,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   : 'Configuration Needed'}
               </span>
             </div>
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            <p className="text-xs text-slate-600 dark:text-neutral-400 leading-relaxed">
               To enable server-side signed media uploads directly to Cloudinary, add your Cloudinary credentials as environment variables in AI Studio Secrets:
             </p>
             <div className="bg-slate-900 text-slate-200 p-3 rounded-lg font-mono text-[11px] space-y-1 overflow-x-auto select-all">
@@ -1279,7 +1464,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
 
           {/* Cookie Consent & Privacy Compliance Card */}
-          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850/40 space-y-3">
+          <div className="p-4 rounded-xl border border-slate-200 dark:border-neutral-900 bg-slate-50/50 dark:bg-neutral-950/40 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-slate-900 dark:text-white">
                 Cookie Consent & Privacy Architecture
@@ -1288,8 +1473,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 Active Policy v{CURRENT_CONSENT_VERSION}
               </span>
             </div>
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              CodeWithKakes enforces a zero-tracking default policy. Optional analytics remain deactivated until a visitor explicitly clicks "Accept Cookies". Choices are stored in compliant cookies (<code className="text-[11px] bg-slate-200 dark:bg-slate-800 px-1 py-0.5 rounded font-mono">cookie_consent</code>, <code className="text-[11px] bg-slate-200 dark:bg-slate-800 px-1 py-0.5 rounded font-mono">cookie_consent_version</code>).
+            <p className="text-xs text-slate-600 dark:text-neutral-400 leading-relaxed">
+              CodeWithKakes enforces a zero-tracking default policy. Optional analytics remain deactivated until a visitor explicitly clicks "Accept Cookies". Choices are stored in compliant cookies (<code className="text-[11px] bg-slate-200 dark:bg-neutral-900 px-1 py-0.5 rounded font-mono">cookie_consent</code>, <code className="text-[11px] bg-slate-200 dark:bg-neutral-900 px-1 py-0.5 rounded font-mono">cookie_consent_version</code>).
             </p>
             <div className="pt-1 flex items-center justify-between">
               <span className="text-[11px] text-slate-500">
@@ -1304,29 +1489,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     message: 'Consent cookies reset. The consent banner will appear on the next public page visit.',
                   });
                 }}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750 transition-colors cursor-pointer"
+                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-xs font-semibold text-slate-700 dark:text-neutral-200 hover:bg-slate-50 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
               >
                 Reset My Consent Choice
               </button>
             </div>
           </div>
 
-          <div className="space-y-3 text-xs text-slate-600 dark:text-slate-400">
-            <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40">
-              <span className="font-semibold text-slate-800 dark:text-slate-200 block">Database Engine</span>
+          <div className="space-y-3 text-xs text-slate-600 dark:text-neutral-400">
+            <div className="p-3 rounded-lg border border-slate-200 dark:border-neutral-900 bg-slate-50 dark:bg-neutral-900/40">
+              <span className="font-semibold text-slate-800 dark:text-neutral-200 block">Database Engine</span>
               <span>Google Firebase Firestore (Real-time NoSQL)</span>
             </div>
-            <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40">
-              <span className="font-semibold text-slate-800 dark:text-slate-200 block">Publication Name</span>
+            <div className="p-3 rounded-lg border border-slate-200 dark:border-neutral-900 bg-slate-50 dark:bg-neutral-900/40">
+              <span className="font-semibold text-slate-800 dark:text-neutral-200 block">Publication Name</span>
               <span>CodeWithKakes</span>
             </div>
-            <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40">
-              <span className="font-semibold text-slate-800 dark:text-slate-200 block">Sitemap XML</span>
-              <a href="/sitemap.xml" target="_blank" className="text-blue-600 underline">/sitemap.xml</a>
+            <div className="p-3 rounded-lg border border-slate-200 dark:border-neutral-900 bg-slate-50 dark:bg-neutral-900/40">
+              <span className="font-semibold text-slate-800 dark:text-neutral-200 block">Sitemap XML</span>
+              <a href="/sitemap.xml" target="_blank" className="text-blue-600 dark:text-red-400 hover:underline">/sitemap.xml</a>
             </div>
-            <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40">
-              <span className="font-semibold text-slate-800 dark:text-slate-200 block">Robots Protocol</span>
-              <a href="/robots.txt" target="_blank" className="text-blue-600 underline">/robots.txt</a>
+            <div className="p-3 rounded-lg border border-slate-200 dark:border-neutral-900 bg-slate-50 dark:bg-neutral-900/40">
+              <span className="font-semibold text-slate-800 dark:text-neutral-200 block">Robots Protocol</span>
+              <a href="/robots.txt" target="_blank" className="text-blue-600 dark:text-red-400 hover:underline">/robots.txt</a>
             </div>
           </div>
         </div>

@@ -21,7 +21,7 @@ export const InlineText: React.FC<InlineTextProps> = ({ text }) => {
       tokens.push(
         <code
           key={key++}
-          className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-blue-600 dark:text-blue-400 font-mono text-[0.88em] border border-slate-200/60 dark:border-slate-700/60"
+          className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-neutral-900 text-blue-600 dark:text-red-400 font-mono text-[0.88em] border border-slate-200/60 dark:border-neutral-800"
         >
           {codeMatch[1]}
         </code>
@@ -46,7 +46,7 @@ export const InlineText: React.FC<InlineTextProps> = ({ text }) => {
     const italicMatch = remaining.match(/^(\*|_)(.*?)\1/);
     if (italicMatch) {
       tokens.push(
-        <em key={key++} className="italic text-slate-800 dark:text-slate-200">
+        <em key={key++} className="italic text-slate-800 dark:text-neutral-200">
           {italicMatch[2]}
         </em>
       );
@@ -66,7 +66,7 @@ export const InlineText: React.FC<InlineTextProps> = ({ text }) => {
             href={url}
             target={url.startsWith('http') ? '_blank' : undefined}
             rel="noreferrer"
-            className="text-blue-600 dark:text-blue-400 font-medium underline underline-offset-2 hover:text-blue-700 dark:hover:text-blue-300 transition-colors"
+            className="text-blue-600 dark:text-red-500 font-medium underline underline-offset-2 hover:text-blue-700 dark:hover:text-red-400 transition-colors"
           >
             {linkMatch[1]}
           </a>

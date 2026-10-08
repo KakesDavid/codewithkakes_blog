@@ -11,6 +11,7 @@ import { newsletterRouter } from './server/routes/newsletter.js';
 import { statsRouter } from './server/routes/stats.js';
 import { mediaRouter } from './server/routes/media.js';
 import { analyticsRouter } from './server/routes/analytics.js';
+import { aiContentRouter } from './server/routes/aiContent.js';
 import { relationalDb } from './server/db/database.js';
 import { getServerBaseUrl, renderPageSeo } from './server/seo/serverSeo.js';
 
@@ -33,8 +34,30 @@ app.use('/api/tags', tagsRouter);
 app.use('/api/newsletter', newsletterRouter);
 app.use('/api/analytics', analyticsRouter);
 app.use('/api/admin/stats', statsRouter);
-app.use('/api/admin/media', mediaRouter);
-app.use('/api/media', mediaRouter);
+
+// Media & Upload Routes (Fixed explicit registration)
+const mediaPaths = [
+  '/api/media',
+  '/api/admin/media',
+  '/api/upload',
+  '/api/admin/upload',
+  '/api/media-upload',
+  '/api/images'
+];
+app.use(mediaPaths, mediaRouter);
+
+// AI Content Studio Routes (Fixed explicit registration)
+const aiPaths = [
+  '/api/ai-content',
+  '/api/admin/ai-content',
+  '/api/ai',
+  '/api/admin/ai',
+  '/api/generate',
+  '/api/admin/generate',
+  '/api/generate-content',
+  '/api/admin/generate-content'
+];
+app.use(aiPaths, aiContentRouter);
 
 // --- DYNAMIC SITEMAP (Published articles and valid categories ONLY, NO drafts) ---
 app.get('/sitemap.xml', (_req, res) => {
@@ -98,8 +121,8 @@ app.get('/robots.txt', (_req, res) => {
   res.send(txt);
 });
 
-// --- API 404 Catch-All (Prevents API routes from returning index.html) ---
-app.use('/api/*', (_req, res) => {
+// --- API 404 Catch-All ---
+app.all('/api/*', (_req, res) => {
   res.status(404).json({
     success: false,
     error: 'API route not found.',

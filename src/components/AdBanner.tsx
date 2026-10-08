@@ -31,12 +31,12 @@ export const AdBanner: React.FC<AdBannerProps> = ({ format, className = '' }) =>
   return (
     <div className={`flex justify-center items-center w-full my-6 select-none ${className}`}>
       <div
-        className={`${containerClass} bg-[#F4F5F7] dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded flex flex-col items-center justify-center p-2 text-center transition-colors`}
+        className={`${containerClass} bg-[#F4F5F7] dark:bg-neutral-950 border border-slate-200/80 dark:border-neutral-900 rounded flex flex-col items-center justify-center p-2 text-center transition-colors`}
       >
-        <span className="text-[10px] sm:text-[11px] font-semibold text-slate-400 dark:text-slate-500 tracking-[0.15em] uppercase">
+        <span className="text-[10px] sm:text-[11px] font-semibold text-slate-400 dark:text-neutral-500 tracking-[0.15em] uppercase">
           ADVERTISEMENT
         </span>
-        <span className="text-[11px] sm:text-xs text-slate-400 dark:text-slate-500 font-mono mt-0.5">
+        <span className="text-[11px] sm:text-xs text-slate-400 dark:text-neutral-500 font-mono mt-0.5">
           {sizeText}
         </span>
       </div>

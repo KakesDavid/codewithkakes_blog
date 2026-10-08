@@ -9,6 +9,7 @@ import {
   ArticleTagEntity,
   NewsletterSubscriberEntity,
   EnrichedArticle,
+  ArticleResearchEntity,
 } from './schema.js';
 import { getInitialSeedData } from './seed.js';
 
@@ -36,6 +37,7 @@ export class RelationalDatabase {
         const raw = fs.readFileSync(DB_FILE, 'utf-8');
         const parsed = JSON.parse(raw);
         if (parsed.users && parsed.categories && parsed.articles) {
+          parsed.researches = parsed.researches || [];
           return parsed;
         }
       } catch (err) {
@@ -284,6 +286,14 @@ export class RelationalDatabase {
     seo_title?: string;
     seo_description?: string;
     tags?: string[];
+    research_id?: string;
+    research_summary?: string;
+    research_sources?: any[];
+    verification_notes?: string[];
+    media_suggestions?: any[];
+    internal_link_suggestions?: any[];
+    ai_metadata?: any;
+    blocks?: any[];
   }): EnrichedArticle {
     // Generate clean unique slug
     let baseSlug = (data.slug || data.title)
@@ -328,6 +338,14 @@ export class RelationalDatabase {
       published_at: isPublished ? now : undefined,
       created_at: now,
       updated_at: now,
+      research_id: data.research_id,
+      research_summary: data.research_summary,
+      research_sources: data.research_sources,
+      verification_notes: data.verification_notes,
+      media_suggestions: data.media_suggestions,
+      internal_link_suggestions: data.internal_link_suggestions,
+      ai_metadata: data.ai_metadata,
+      blocks: data.blocks,
     };
 
     // If marked as featured, optionally reset other featured articles
@@ -573,6 +591,62 @@ export class RelationalDatabase {
       total_subscribers: totalSubscribers,
       recent_articles: recentArticles,
     };
+  }
+
+  // --- AI CONTENT STUDIO & RESEARCH SESSIONS ---
+  createResearchSession(data: Omit<ArticleResearchEntity, 'id' | 'created_at' | 'updated_at'>): ArticleResearchEntity {
+    this.data.researches = this.data.researches || [];
+    const now = new Date().toISOString();
+    const newSession: ArticleResearchEntity = {
+      ...data,
+      id: `rs-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      created_at: now,
+      updated_at: now,
+    };
+
+    this.data.researches.unshift(newSession);
+    this.save(this.data);
+    return newSession;
+  }
+
+  getResearchSession(id: string): ArticleResearchEntity | undefined {
+    this.data.researches = this.data.researches || [];
+    return this.data.researches.find((r) => r.id === id);
+  }
+
+  updateResearchSession(id: string, updates: Partial<ArticleResearchEntity>): ArticleResearchEntity | undefined {
+    this.data.researches = this.data.researches || [];
+    const index = this.data.researches.findIndex((r) => r.id === id);
+    if (index === -1) return undefined;
+
+    const existing = this.data.researches[index];
+    const updated: ArticleResearchEntity = {
+      ...existing,
+      ...updates,
+      updated_at: new Date().toISOString(),
+    };
+
+    this.data.researches[index] = updated;
+    this.save(this.data);
+    return updated;
+  }
+
+  getResearchSessions(): ArticleResearchEntity[] {
+    this.data.researches = this.data.researches || [];
+    return [...this.data.researches].sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+  }
+
+  deleteResearchSession(id: string): boolean {
+    this.data.researches = this.data.researches || [];
+    const initialLen = this.data.researches.length;
+    this.data.researches = this.data.researches.filter((r) => r.id !== id);
+    if (this.data.researches.length !== initialLen) {
+      this.save(this.data);
+      return true;
+    }
+    return false;
   }
 }
 
