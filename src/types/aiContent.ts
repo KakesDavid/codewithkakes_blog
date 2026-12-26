@@ -13,6 +13,8 @@ export type AiContentType =
   | 'Developer Resource';
 
 export type AiTargetLength =
+  | '1,500–2,500 words'
+  | '1,200–1,800 words'
   | '400–700 words'
   | '300–500 words'
   | '600–900 words'

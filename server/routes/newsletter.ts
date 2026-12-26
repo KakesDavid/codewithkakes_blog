@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { relationalDb } from '../db/database.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { requireAuth, requireRole, rateLimit } from '../middleware/auth.js';
 
 export const newsletterRouter = Router();
 
 // POST /api/newsletter
-newsletterRouter.post('/', (req, res) => {
+newsletterRouter.post('/', rateLimit(5, 60 * 60 * 1000), (req, res) => {
   const { email, name } = req.body;
 
   if (!email || typeof email !== 'string') {

@@ -3,6 +3,7 @@ import { api } from '../services/api';
 import { ServedAdPayload, PlacementId } from '../types/ads';
 import { ExternalLink } from 'lucide-react';
 import { handleAdImageError } from '../utils/adImages';
+import { AdSenseUnit, isAdSenseConfigured } from './AdSenseUnit';
 
 export type AdSlotType =
   | 'top-banner'
@@ -115,6 +116,11 @@ export const AdSlot: React.FC<AdSlotProps> = ({
   }, [ad, recordedImpression]);
 
   // Rule 6: Do not render empty advertising space on public pages when no campaign is eligible
+  // When no direct sponsor is booked for this spot, show a Google AdSense unit (if configured).
+  if (loaded && !ad && isAdSenseConfigured()) {
+    return <AdSenseUnit className={className} />;
+  }
+
   if (loaded && !ad && !fallbackToPlaceholder) {
     return null;
   }

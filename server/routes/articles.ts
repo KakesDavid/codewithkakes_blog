@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { relationalDb } from '../db/database.js';
-import { requireAuth, requireRole, AuthenticatedRequest } from '../middleware/auth.js';
+import { requireAuth, requireRole, AuthenticatedRequest, isAuthenticatedRequest } from '../middleware/auth.js';
 import { handleGenerate } from './aiContent.js';
 
 export const articlesRouter = Router();
@@ -10,12 +10,12 @@ articlesRouter.post('/generate', requireAuth, requireRole(['admin', 'author']), 
 articlesRouter.post('/ai-generate', requireAuth, requireRole(['admin', 'author']), handleGenerate);
 
 // GET /api/articles (Public & Admin list)
-articlesRouter.get('/', (req, res) => {
+articlesRouter.get('/', async (req, res) => {
   const { category, tag, search, status, featured, sort_by, limit, offset } = req.query;
 
-  // By default, public queries strictly receive published articles
+  // Public queries only ever receive published articles. Drafts require a verified login.
   let targetStatus: 'draft' | 'published' | 'all' = 'published';
-  if (status === 'draft' || status === 'all') {
+  if ((status === 'draft' || status === 'all') && (await isAuthenticatedRequest(req))) {
     targetStatus = status;
   }
 
@@ -39,10 +39,10 @@ articlesRouter.get('/', (req, res) => {
 });
 
 // GET /api/articles/:slug (Public Single Article)
-articlesRouter.get('/:slug', (req, res) => {
+articlesRouter.get('/:slug', async (req, res) => {
   const { slug } = req.params;
-  const authHeader = req.headers.authorization;
-  const isInternalCheck = authHeader?.startsWith('Bearer ');
+  // Draft previews only for verified logins (a bare "Bearer x" header is no longer enough)
+  const isInternalCheck = req.headers.authorization ? await isAuthenticatedRequest(req) : false;
 
   const article = relationalDb.getArticleBySlug(slug, isInternalCheck);
   if (!article) {

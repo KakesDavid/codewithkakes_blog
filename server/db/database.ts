@@ -65,13 +65,16 @@ export class RelationalDatabase {
         const parsed = JSON.parse(raw);
         if (parsed.users && parsed.categories && parsed.articles) {
           parsed.researches = parsed.researches || [];
-          if (!parsed.advertisers || parsed.advertisers.length === 0) {
-            const seed = getInitialSeedData();
-            parsed.advertisers = seed.advertisers || [];
-            parsed.ad_campaigns = seed.ad_campaigns || [];
-            this.save(parsed);
-          } else {
-            parsed.ad_campaigns = parsed.ad_campaigns || [];
+          // Never re-inject demo advertisers; real advertisers come from the admin dashboard.
+          parsed.advertisers = parsed.advertisers || [];
+          parsed.ad_campaigns = parsed.ad_campaigns || [];
+          // Apply ADMIN_PASSWORD from the environment (no default password is stored in the repo).
+          const envPassword = process.env.ADMIN_PASSWORD?.trim();
+          if (envPassword && envPassword.length >= 12) {
+            const bcryptHash = getInitialSeedData().users[0]?.password_hash;
+            parsed.users = parsed.users.map((u: any) =>
+              u.role === 'admin' && bcryptHash ? { ...u, password_hash: bcryptHash } : u
+            );
           }
           parsed.ad_assets = parsed.ad_assets || [];
           parsed.ad_events = parsed.ad_events || [];

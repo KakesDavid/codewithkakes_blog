@@ -71,10 +71,10 @@ function getAiClient(): GoogleGenAI {
 }
 
 /**
- * Preferred model selection: try standard 'gemini-3.8-flash' or 'gemini-3.1-flash-lite'
+ * Model selection: gemini-3.8-flash, falling back to gemini-3.5-flash
  */
 const PRIMARY_MODEL = 'gemini-3.8-flash';
-const BACKUP_MODEL = 'gemini-3.1-flash-lite';
+const BACKUP_MODEL = 'gemini-3.5-flash';
 
 /**
  * STAGE 1: Dedicated Research Engine with Google Search Grounding
@@ -163,15 +163,18 @@ JSON Schema to return:
   // Step 1: Perform Live Web Grounding using Google Search with timeout
   try {
     const searchController = new AbortController();
-    const timeoutId = setTimeout(() => searchController.abort(), 7000);
+    // Grounded web search needs time; 7s was killing almost every search.
+    const timeoutId = setTimeout(() => searchController.abort(), 60000);
 
     const searchPrompt = `Research current, authoritative technical information and real-world developments on: "${topic.trim()}".
 Category: ${categoryName || categoryId}. ${additionalInstructions ? `Notes: ${additionalInstructions}` : ''}
-Provide a comprehensive technical briefing on current architecture, tools, benchmarks, and ecosystem changes.`;
+Provide a detailed, factual briefing: what it is, what changed recently (with dates), concrete numbers, prices, version names, step-by-step specifics, common problems people search for, and what real users say. Cite sources.`;
 
     try {
       response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        // gemini-2.5-flash was retired on Oct 20, 2026, so web research silently failed
+        // and articles were written from the model's memory alone.
+        model: PRIMARY_MODEL,
         contents: searchPrompt,
         config: {
           tools: [{ googleSearch: {} }],
@@ -185,7 +188,7 @@ Provide a comprehensive technical briefing on current architecture, tools, bench
     }
   } catch (groundingError: any) {
     const errorMsg = groundingError?.message || String(groundingError);
-    console.warn('Google Search Grounding skipped/timed-out, continuing with deep model synthesis:', errorMsg.slice(0, 150));
+    console.warn('Google Search Grounding failed, continuing WITHOUT live sources (facts must be verified):', errorMsg.slice(0, 300));
     groundingUsed = false;
   }
 
@@ -213,7 +216,7 @@ Provide a comprehensive technical briefing on current architecture, tools, bench
     }
   }
 
-  const searchBriefing = response?.text ? `\n\nLIVE SEARCH FINDINGS FROM WEB GROUNDING:\n${response.text.slice(0, 4000)}` : '';
+  const searchBriefing = response?.text ? `\n\nLIVE SEARCH FINDINGS FROM WEB GROUNDING:\n${response.text.slice(0, 15000)}` : '';
 
   // Step 2: Synthesize structured JSON research report using PRIMARY_MODEL (with responseMimeType & schema)
   const fullResearchPrompt = `${researchPrompt}${searchBriefing}`;
@@ -398,91 +401,82 @@ export async function generateArticleFromResearch(params: GenerateParams): Promi
     : `- Write as an experienced, authentic developer talking to fellow engineers.
     - Use natural phrasing, contractions (it's, don't, we've), and an active first-person/second-person perspective ("In our stack...", "Here is what caught us off guard...", "You've probably noticed...").`;
 
+  const targetLength = research.target_length && research.target_length !== 'Custom' ? research.target_length : '1,500–2,500 words';
+  const codeFriendlyTypes = ['Tutorial', 'How-To Guide', 'Developer Resource', 'Beginner Guide', 'Technology Explainer', 'Comparison', 'Product/Tool Analysis'];
+  const allowCode = !isNormalArticle && codeFriendlyTypes.includes(research.content_type);
+  const allowTables = ['Comparison', 'Product/Tool Analysis', 'Developer Resource', 'Industry Report'].includes(research.content_type);
+
   const generationPrompt = `
 ${authorPersona}
-Your mission: Write an authentic, professional, human-written blog post based on the research report below.
+Write a genuinely useful, search-friendly blog post that a reader would bookmark and share, based on the research report below.
 
 TOPIC: "${research.topic}"
 CONTENT TYPE: ${research.content_type}
-TARGET LENGTH: ${research.target_length || '400–700 words'} (STRICT REQUIREMENT: Keep the entire post between 400 and 700 words. Be concise, punchy, and straight forward. Do NOT write long-winded essays).
+TARGET LENGTH: ${targetLength}. Reach the target with substance (steps, examples, numbers, mistakes to avoid), never with filler.
 PRIMARY CATEGORY: ${targetCategory?.name || 'Technology'} (${targetCategory?.id})
 AVAILABLE CATEGORIES: ${categoryNames}
-${research.additional_instructions ? `EDITORIAL INSTRUCTIONS: ${research.additional_instructions}` : ''}
+${research.additional_instructions ? `EDITORIAL INSTRUCTIONS FROM THE EDITOR (follow these first): ${research.additional_instructions}` : ''}
 
 RESEARCH REPORT INPUT:
 - Research Summary: ${research.research_summary}
 - Key Findings:
 ${research.key_findings.map((f, i) => `  ${i + 1}. ${f}`).join('\n')}
+- Facts the editor must verify:
+${(research.facts_to_verify || []).map((f) => `  - ${f}`).join('\n')}
 - Recommended Angle: ${research.recommended_angle}
 - Recommended Audience: ${research.recommended_audience}
 - Recommended Outline:
 ${research.recommended_outline.map((o) => `  - ${o}`).join('\n')}
-- Verified Sources Used:
-${research.sources.map((s) => `  - ${s.title} (${s.domain}): ${s.url}`).join('\n')}
+- Sources:
+${research.sources.map((s) => `  - ${s.title} (${s.domain}): ${s.url}${s.snippet ? ` — ${s.snippet}` : ''}`).join('\n')}
 
 CATALOG OF EXISTING CODEWITHKAKES ARTICLES (FOR INTERNAL LINKING ONLY):
 ${existingCatalogContext}
 
-CRITICAL RULES FOR HUMAN-GRADE, PROFESSIONAL BLOG WRITING:
-1. VOICE & PERSPECTIVE:
+WRITING RULES:
+1. ACCURACY FIRST
+   - Use only facts supported by the research above. Never invent statistics, prices, quotes, release dates, version numbers or people.
+   - If a detail is uncertain, write around it and add it to "verification_notes".
+   - Mention the source name inline when you state a specific fact ("according to the AWS docs...").
+2. SEARCH INTENT
+   - Answer the main question the title promises within the first 2-3 sentences.
+   - Use the main keyword naturally in the title, the first paragraph and at least one H2.
+   - Structure with 4-7 descriptive H2 (##) sections and H3 (###) where useful. Headings should read like questions or clear promises.
+   - End with a short "## FAQ" section of 3-5 real questions people search for, each answered in 2-4 sentences.
+3. VOICE
    ${voiceRule}
-   - Vary sentence lengths dynamically. Use short, punchy sentences for emphasis.
-2. CONCISE & STRAIGHT FORWARD:
-   - Total article word count MUST be between 400 and 700 words. Cut every ounce of fluff or repetitive filler.
-   - Keep paragraphs short (2 to 4 sentences maximum).
-   - Get straight to the point: Open immediately with the problem, friction point, or practical reality in the very first sentence.
-   - NO throat-clearing openings: NEVER start with "In today's fast-paced digital world...", "In the ever-evolving landscape...", "As software engineers, we often...", "In this blog post we will discuss...".
-3. ABSOLUTE BAN ON ROBOTIC AI CLICHÉS:
-   - FORBIDDEN words and phrases: "delve into", "testament to", "tapestry", "game changer", "revolutionary", "seamlessly", "unlocking the potential", "dive deep", "navigating the complexities", "plethora", "beacon of", "paradigm shift", "leverage", "furthermore", "moreover", "in conclusion", "it is worth noting", "at the end of the day".
-   - NO boilerplate summary endings: Do NOT add a section titled "## Conclusion" or "## Summary" that re-summarizes prior sections. End naturally with a sharp 2-sentence practical takeaway or parting insight.
-4. FORMATTING & STRUCTURE:
-   - Use clean Markdown. Limit to 2 or 3 clear H2 headers (##).
-   - STRICTLY NO CODE: Do NOT include code snippets, source code blocks, or programming code in the article. Keep the article purely prose, technical explanation, bullet lists, and paragraphs.
-   - Highlight trade-offs and gotchas honestly.
-   - Do NOT use Markdown tables (pipes and dashes | --- |). Use bullet lists or short paragraphs instead.
-   - Do NOT use ASCII art or box-drawing characters.
-5. SUGGESTED MEDIA (Do NOT insert fake image URLs):
-   - Suggest 1 visual placement in "media_suggestions" (placement, description, alt_text, purpose).
-6. INTERNAL LINK SUGGESTIONS:
-   - Only suggest links to existing CodeWithKakes articles from the catalog provided above. Do NOT invent URLs. If none fit, return an empty array.
-7. EDITORIAL VERIFICATION NOTES:
-   - List 2 to 3 concrete items the human editor should double check before publishing.
+   - Vary sentence length. Short paragraphs (1-4 sentences). Use bullet lists and numbered steps where they help.
+   - No throat-clearing openings ("In today's fast-paced world...", "In this blog post we will...").
+   - Avoid AI clichés: "delve", "testament to", "tapestry", "game changer", "revolutionary", "seamlessly", "unlock the potential", "dive deep", "navigating the complexities", "plethora", "paradigm shift", "in conclusion", "it is worth noting".
+4. FORMAT
+   - Clean Markdown only.
+   ${allowCode ? '- Include real, working code examples in fenced code blocks with a language tag (```bash, ```python, ```ts...) wherever the reader needs to type something. Explain each block in one or two sentences.' : '- Do not include source code; this is a non-technical article.'}
+   ${allowTables ? '- Use one Markdown comparison table where it genuinely helps the reader compare options.' : '- Do not use Markdown tables.'}
+   - No ASCII art or box-drawing diagrams.
+   - Finish with a practical next step for the reader, not a recap titled "Conclusion".
+5. MEDIA: suggest 1-3 visuals in "media_suggestions" (no fake image URLs).
+6. INTERNAL LINKS: only to articles from the catalog above; empty array if none fit. Never invent URLs.
+7. VERIFICATION NOTES: 3-5 concrete things the editor must double check before publishing.
 8. SEO METADATA:
-   - Professional, realistic title that sounds human (under 60 characters)
-   - Punchy excerpt (1-2 sentences, max 160 characters)
-   - SEO description (140-160 characters)
-   - Clean lowercase slug (e.g., "ai-agents-developer-reality")
-   - 3 to 5 relevant tags
+   - Title under 60 characters, specific and human, containing the main keyword
+   - Excerpt: 1-2 sentences, max 160 characters
+   - SEO description: 140-160 characters, includes the main keyword and a reason to click
+   - Lowercase hyphenated slug of 3-6 words
+   - 3 to 6 relevant tags
 
-Return your response strictly as a JSON object matching this schema:
+Return ONLY a JSON object matching this schema:
 {
-  "title": "Compelling, Human Article Title",
+  "title": "Specific, Human Article Title",
   "slug": "clean-hyphenated-slug",
-  "excerpt": "Concise 1-2 sentence lead summary for card previews (120-160 chars)",
-  "content": "Full markdown article content with # headings, paragraphs, code blocks, lists...",
+  "excerpt": "1-2 sentence summary for cards (120-160 chars)",
+  "content": "Full markdown article body",
   "seo_title": "SEO Title | CodeWithKakes",
   "seo_description": "Search engine meta description",
   "category_id": "${targetCategory?.id || 'cat-general'}",
-  "tags": ["AI", "Developer Tools", "Software Engineering"],
-  "media_suggestions": [
-    {
-      "placement": "After section 1",
-      "description": "Visual diagram of the workflow pipeline",
-      "alt_text": "Workflow pipeline architecture diagram",
-      "purpose": "Visualizes the pipeline architecture"
-    }
-  ],
-  "internal_link_suggestions": [
-    {
-      "anchor": "relevant anchor phrase",
-      "article_title": "Existing Title from catalog",
-      "url": "/blog/existing-slug"
-    }
-  ],
-  "verification_notes": [
-    "Confirm the cited API parameter names",
-    "Verify compatibility with Node 20+"
-  ]
+  "tags": ["Tag One", "Tag Two"],
+  "media_suggestions": [{ "placement": "", "description": "", "alt_text": "", "purpose": "" }],
+  "internal_link_suggestions": [{ "anchor": "", "article_title": "", "url": "/blog/existing-slug" }],
+  "verification_notes": ["..."]
 }
 `.trim();
 
@@ -535,7 +529,8 @@ Return your response strictly as a JSON object matching this schema:
       config: {
         responseMimeType: 'application/json',
         responseSchema: articleSchema,
-        temperature: 0.3,
+        temperature: 0.7,
+        maxOutputTokens: 16384,
       },
     });
   } catch (err: any) {
@@ -546,7 +541,8 @@ Return your response strictly as a JSON object matching this schema:
         config: {
           responseMimeType: 'application/json',
           responseSchema: articleSchema,
-          temperature: 0.3,
+          temperature: 0.7,
+          maxOutputTokens: 16384,
         },
       });
     } catch (finalErr: any) {
@@ -590,8 +586,8 @@ Return your response strictly as a JSON object matching this schema:
   for (const line of lines) {
     const trimmed = line.trim();
     // Check if line is a markdown table separator (e.g. | :--- | :--- |) or table row (| a | b |)
-    const isTableSeparator = /^\|?(\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?$/.test(trimmed);
-    const isTableRow = /^\|(.+)\|$/.test(trimmed);
+    const isTableSeparator = !allowTables && /^\|?(\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?$/.test(trimmed);
+    const isTableRow = !allowTables && /^\|(.+)\|$/.test(trimmed);
 
     if (isTableSeparator) {
       inTable = true;

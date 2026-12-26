@@ -1,4 +1,5 @@
 import { relationalDb } from '../db/database.js';
+import { getPublishedArticleBySlug, getAllPublishedArticles } from '../services/firestoreRest.js';
 
 export function getServerBaseUrl(): string {
   const envUrl =
@@ -56,15 +57,67 @@ export function getAbsoluteImageUrl(imagePath?: string): string {
   return `${baseUrl}${path}`;
 }
 
+/**
+ * Social preview image: Cloudinary images are resized/cropped to exactly 1200x630
+ * (the size Facebook, WhatsApp, LinkedIn and X want), compressed and served as JPG.
+ */
+export function getSocialImage(imagePath?: string): { url: string; width?: number; height?: number } {
+  const url = getAbsoluteImageUrl(imagePath);
+  const m = url.match(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(.*)$/);
+  if (m) {
+    return { url: `${m[1]}c_fill,g_auto,w_1200,h_630,q_auto:good,f_jpg/${m[2]}`, width: 1200, height: 630 };
+  }
+  return { url };
+}
+
+function markdownToPlainParagraphs(md: string): string[] {
+  return md
+    .replace(/```[\s\S]*?```/g, '')
+    .split(/\n{2,}/)
+    .map((p) => stripMarkdown(p))
+    .filter((p) => p.length > 0)
+    .slice(0, 60);
+}
+
+function blocksToText(blocks: any[]): string[] {
+  const out: string[] = [];
+  for (const b of blocks || []) {
+    const t = b?.text || b?.content || b?.data?.text || (Array.isArray(b?.items) ? b.items.join('. ') : '');
+    if (typeof t === 'string' && t.trim()) out.push(stripMarkdown(t.replace(/<[^>]+>/g, '')));
+  }
+  return out.slice(0, 60);
+}
+
+export async function getSitemapArticles(): Promise<{ slug: string; lastmod: string; category_slug?: string }[]> {
+  const map = new Map<string, { slug: string; lastmod: string; category_slug?: string }>();
+  const local = relationalDb.getArticles({ status: 'published' }).articles;
+  for (const a of local) {
+    map.set(a.slug, {
+      slug: a.slug,
+      lastmod: (a.updated_at || a.published_at || a.created_at || '').split('T')[0],
+      category_slug: a.category?.slug,
+    });
+  }
+  for (const a of await getAllPublishedArticles()) {
+    if (!a.slug) continue;
+    map.set(a.slug, {
+      slug: a.slug,
+      lastmod: String(a.updated_at || a.published_at || a.created_at || '').split('T')[0],
+      category_slug: a.category?.slug || (a.category_id || '').replace(/^cat-/, ''),
+    });
+  }
+  return [...map.values()];
+}
+
 export interface RenderedSeoResult {
   html: string;
   statusCode: number;
 }
 
-export function renderPageSeo(
+export async function renderPageSeo(
   htmlTemplate: string,
   reqPath: string
-): RenderedSeoResult {
+): Promise<RenderedSeoResult> {
   const baseUrl = getServerBaseUrl();
   const cleanPath = reqPath.split('?')[0].split('#')[0] || '/';
 
@@ -73,7 +126,11 @@ export function renderPageSeo(
     'CodeWithKakes is a technology publication covering AI, software development, cybersecurity, cloud, developer tools, tutorials, and practical technology resources.';
   let type = 'website';
   let robots = 'index, follow';
-  let imageUrl = getAbsoluteImageUrl('/kakes_david.jpeg');
+  let imageUrl = getAbsoluteImageUrl(process.env.DEFAULT_SHARE_IMAGE || '/hero_openai_laptop_1791327071378.jpg');
+  let imageWidth: number | undefined;
+  let imageHeight: number | undefined;
+  let articleMetaHtml = '';
+  let bodyHtml = '';
   let imageAlt = 'CodeWithKakes - Technology Publication';
   let canonicalUrl = `${baseUrl}${cleanPath.replace(/\/$/, '') || '/'}`;
   let statusCode = 200;
@@ -82,9 +139,11 @@ export function renderPageSeo(
   // 1. Article Page: /blog/:slug
   const blogMatch = cleanPath.match(/^\/blog\/([^/]+)/);
   if (blogMatch) {
-    const slug = blogMatch[1];
+    const slug = decodeURIComponent(blogMatch[1]);
+    // Real posts live in Firestore (published from the admin dashboard); fall back to the local seed file.
+    const remote = await getPublishedArticleBySlug(slug);
     const { articles } = relationalDb.getArticles({});
-    const article = articles.find((a) => a.slug === slug);
+    const article: any = remote || articles.find((a) => a.slug === slug);
 
     if (article) {
       if (article.status === 'draft') {
@@ -94,7 +153,7 @@ export function renderPageSeo(
         robots = 'noindex, nofollow';
       } else {
         const baseTitle = article.seo_title && article.seo_title.trim() ? article.seo_title.trim() : article.title;
-        title = `${baseTitle} | CodeWithKakes`;
+        title = `${baseTitle.replace(/\s*[|\-–—]\s*CodeWithKakes\s*$/i, '')} | CodeWithKakes`;
 
         if (article.seo_description && article.seo_description.trim()) {
           description = article.seo_description.trim();
@@ -106,12 +165,30 @@ export function renderPageSeo(
         }
 
         type = 'article';
-        imageUrl = getAbsoluteImageUrl(article.featured_image);
+        const social = getSocialImage(article.featured_image);
+        imageUrl = social.url;
+        imageWidth = social.width;
+        imageHeight = social.height;
         imageAlt = article.title;
         canonicalUrl = `${baseUrl}/blog/${article.slug}`;
 
+        const published = article.published_at || article.created_at;
+        const modified = article.updated_at || published;
+        articleMetaHtml = [
+          published ? `<meta property="article:published_time" content="${escapeXml(String(published))}" />` : '',
+          modified ? `<meta property="article:modified_time" content="${escapeXml(String(modified))}" />` : '',
+          article.category?.name ? `<meta property="article:section" content="${escapeXml(article.category.name)}" />` : '',
+          `<meta property="article:author" content="${escapeXml(article.author?.name || 'Kakes David')}" />`,
+        ].join('\n    ');
+
+        // Crawler-readable article body (React replaces it when the app loads)
+        const paragraphs = article.blocks?.length ? blocksToText(article.blocks) : markdownToPlainParagraphs(article.content || '');
+        bodyHtml = `<article><h1>${escapeXml(article.title)}</h1>${
+          article.excerpt ? `<p>${escapeXml(article.excerpt)}</p>` : ''
+        }${paragraphs.map((p: string) => `<p>${escapeXml(p)}</p>`).join('')}</article>`;
+
         // Build Article JSON-LD
-        const articleSchema = {
+        const articleSchema: any = {
           '@context': 'https://schema.org',
           '@type': 'BlogPosting',
           headline: article.title,
@@ -139,7 +216,7 @@ export function renderPageSeo(
             '@id': canonicalUrl,
           },
           articleSection: article.category?.name || 'Technology',
-          keywords: article.tags ? article.tags.map((t) => t.name).join(', ') : '',
+          keywords: Array.isArray(article.tags) ? article.tags.map((t: any) => (typeof t === 'string' ? t : t?.name)).filter(Boolean).join(', ') : '',
         };
 
         const breadcrumbSchema = {
@@ -194,8 +271,8 @@ export function renderPageSeo(
       description = category.description || `Explore practical insights and tutorials in ${category.name} on CodeWithKakes.`;
       canonicalUrl = `${baseUrl}/category/${category.slug}`;
 
-      const { articles } = relationalDb.getArticles({ category_slug: category.slug, status: 'published' });
-      if (articles.length === 0) {
+      const all = await getSitemapArticles();
+      if (!all.some((a) => a.category_slug === category.slug)) {
         robots = 'noindex, follow';
       }
     } else {
@@ -266,22 +343,39 @@ export function renderPageSeo(
     <meta property="og:title" content="${escapeXml(title)}" />
     <meta property="og:description" content="${escapeXml(description)}" />
     <meta property="og:url" content="${canonicalUrl}" />
-    <meta property="og:image" content="${imageUrl}" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:image" content="${escapeXml(imageUrl)}" />
+    <meta property="og:image:secure_url" content="${escapeXml(imageUrl)}" />
+    <meta property="og:image:type" content="image/jpeg" />
+    ${imageWidth ? `<meta property="og:image:width" content="${imageWidth}" />` : ''}
+    ${imageHeight ? `<meta property="og:image:height" content="${imageHeight}" />` : ''}
     <meta property="og:image:alt" content="${escapeXml(imageAlt)}" />
+    ${process.env.FACEBOOK_APP_ID ? `<meta property="fb:app_id" content="${escapeXml(process.env.FACEBOOK_APP_ID)}" />` : ''}
+    ${articleMetaHtml}
 
     <!-- Twitter / X Cards -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${escapeXml(title)}" />
     <meta name="twitter:description" content="${escapeXml(description)}" />
-    <meta name="twitter:image" content="${imageUrl}" />
+    <meta name="twitter:image" content="${escapeXml(imageUrl)}" />
+    ${process.env.TWITTER_HANDLE ? `<meta name="twitter:site" content="${escapeXml(process.env.TWITTER_HANDLE)}" />` : ''}
     <meta name="twitter:image:alt" content="${escapeXml(imageAlt)}" />
 
     <!-- JSON-LD Structured Data -->
     ${jsonLdHtml}
   `;
 
-  const finalHtml = sanitized.replace('</head>', `${injectedHead}\n  </head>`);
+  // Google AdSense (only when ADSENSE_CLIENT is configured, e.g. ca-pub-1234567890123456)
+  const adsenseClient = (process.env.ADSENSE_CLIENT || '').trim();
+  const adsenseHtml =
+    /^ca-pub-\d{10,20}$/.test(adsenseClient) && !cleanPath.startsWith('/admin')
+      ? `<meta name="google-adsense-account" content="${adsenseClient}" />
+    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${adsenseClient}" crossorigin="anonymous"></script>`
+      : '';
+
+  let finalHtml = sanitized.replace('</head>', `${injectedHead}\n    ${adsenseHtml}\n  </head>`);
+  if (bodyHtml) {
+    finalHtml = finalHtml.replace('<div id="root"></div>', `<div id="root">${bodyHtml}</div>`);
+  }
   return { html: finalHtml, statusCode };
 }

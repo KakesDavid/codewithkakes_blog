@@ -15,7 +15,7 @@ import { aiContentRouter } from './server/routes/aiContent.js';
 import { adsRouter } from './server/routes/ads.js';
 import { relationalDb } from './server/db/database.js';
 import { runScheduledAssetCleanup } from './server/services/cloudinaryCleanup.js';
-import { getServerBaseUrl, renderPageSeo } from './server/seo/serverSeo.js';
+import { getServerBaseUrl, renderPageSeo, getSitemapArticles } from './server/seo/serverSeo.js';
 
 dotenv.config();
 
@@ -25,8 +25,35 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ limit: '50mb', extended: true }));
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+
+// Basic security headers
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
+
+// Media uploads send base64 images, so keep a moderate limit (was 50mb)
+app.use(express.json({ limit: '12mb' }));
+app.use(express.urlencoded({ limit: '1mb', extended: true }));
+
+// --- ADS.TXT (required by Google AdSense) ---
+app.get('/ads.txt', (_req, res) => {
+  const client = (process.env.ADSENSE_CLIENT || '').trim();
+  const pub = client.replace(/^ca-/, '');
+  res.type('text/plain');
+  if (!/^pub-\d{10,20}$/.test(pub)) {
+    return res.status(404).send('# ads.txt: set ADSENSE_CLIENT=ca-pub-XXXXXXXXXXXXXXXX on the server\n');
+  }
+  res.send(`google.com, ${pub}, DIRECT, f08c47fec0942fa0\n`);
+});
 
 // --- STATIC ASSET SERVING (Ensures ads and uploaded media images resolve reliably in both dev & prod) ---
 const publicDir = path.resolve(__dirname, 'public');
@@ -77,16 +104,13 @@ app.use('/api/ads', adsRouter);
 app.use('/api/admin/ads', adsRouter);
 
 // --- DYNAMIC SITEMAP (Published articles and valid categories ONLY, NO drafts) ---
-app.get('/sitemap.xml', (_req, res) => {
-  const { articles } = relationalDb.getArticles({ status: 'published' });
+app.get('/sitemap.xml', async (_req, res) => {
+  const articles = await getSitemapArticles();
   const categories = relationalDb.getCategories();
   const baseUrl = getServerBaseUrl();
 
   // Include categories that have published articles
-  const activeCategories = categories.filter((cat) => {
-    const catArticles = articles.filter((a) => a.category_id === cat.id);
-    return catArticles.length > 0;
-  });
+  const activeCategories = categories.filter((cat) => articles.some((a) => a.category_slug === cat.slug));
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -105,15 +129,12 @@ ${activeCategories
   )
   .join('\n')}
 ${articles
-  .map((art) => {
-    const lastMod = (art.updated_at || art.published_at || art.created_at || '').split('T')[0] || '2026-10-07';
-    return `  <url>
-    <loc>${baseUrl}/blog/${art.slug}</loc>
-    <lastmod>${lastMod}</lastmod>
+  .map((art) => `  <url>
+    <loc>${baseUrl}/blog/${encodeURIComponent(art.slug)}</loc>${art.lastmod ? `
+    <lastmod>${art.lastmod}</lastmod>` : ''}
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
-  </url>`;
-  })
+  </url>`)
   .join('\n')}
 </urlset>`;
 
@@ -152,7 +173,10 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
   console.error('Unhandled server error:', err);
   res.status(err.status || 500).json({
     success: false,
-    error: err.message || 'An unexpected internal server error occurred.',
+    error:
+      process.env.NODE_ENV === 'production'
+        ? 'An unexpected internal server error occurred.'
+        : err.message || 'An unexpected internal server error occurred.',
   });
 });
 
@@ -183,7 +207,7 @@ async function startServer() {
         if (fs.existsSync(indexPath)) {
           const rawTemplate = fs.readFileSync(indexPath, 'utf-8');
           const viteTransformed = await vite.transformIndexHtml(req.originalUrl, rawTemplate);
-          const { html, statusCode } = renderPageSeo(viteTransformed, req.path);
+          const { html, statusCode } = await renderPageSeo(viteTransformed, req.path);
           res.status(statusCode).set({ 'Content-Type': 'text/html' }).end(html);
           return;
         }
@@ -201,7 +225,7 @@ async function startServer() {
 
     app.use(express.static(distPath, { index: false }));
 
-    app.get('*', (req, res, next) => {
+    app.get('*', async (req, res, next) => {
       const ext = path.extname(req.path).toLowerCase();
       if (['.jpg', '.jpeg', '.png', '.gif', '.svg', '.webp', '.ico', '.css', '.js', '.map', '.woff', '.woff2'].includes(ext)) {
         return next();
@@ -209,7 +233,7 @@ async function startServer() {
       try {
         if (fs.existsSync(indexPath)) {
           const rawTemplate = fs.readFileSync(indexPath, 'utf-8');
-          const { html, statusCode } = renderPageSeo(rawTemplate, req.path);
+          const { html, statusCode } = await renderPageSeo(rawTemplate, req.path);
           res.status(statusCode).set({ 'Content-Type': 'text/html' }).end(html);
           return;
         }

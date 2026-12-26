@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { relationalDb } from '../db/database.js';
-import { comparePassword, generateToken, requireAuth, AuthenticatedRequest } from '../middleware/auth.js';
+import { comparePassword, generateToken, requireAuth, AuthenticatedRequest, rateLimit } from '../middleware/auth.js';
 
 export const authRouter = Router();
 
 // POST /api/auth/login
-authRouter.post('/login', (req, res) => {
+authRouter.post('/login', rateLimit(10, 15 * 60 * 1000), (req, res) => {
   const { email, password } = req.body;
 
   if (!email || !password) {
@@ -15,7 +15,7 @@ authRouter.post('/login', (req, res) => {
     });
   }
 
-  const user = relationalDb.findUserByEmail(email);
+  const user = relationalDb.findUserByEmail(String(email).toLowerCase().trim());
   if (!user) {
     return res.status(401).json({
       success: false,

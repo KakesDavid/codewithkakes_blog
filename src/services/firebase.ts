@@ -421,8 +421,17 @@ export async function getArticlesFromFirestore(params?: {
 
 export async function getArticleBySlugFromFirestore(slug: string): Promise<Article | undefined> {
   try {
-    const q = query(collection(db, 'articles'), where('slug', '==', slug));
-    const snap = await getDocs(q);
+    // Visitors may only list published articles (Firestore rules). Signed-in admins can preview drafts.
+    let snap = await getDocs(
+      query(collection(db, 'articles'), where('slug', '==', slug), where('status', '==', 'published'))
+    );
+    if (snap.empty && auth.currentUser) {
+      try {
+        snap = await getDocs(query(collection(db, 'articles'), where('slug', '==', slug)));
+      } catch {
+        // not an admin
+      }
+    }
     if (!snap.empty) {
       const d = snap.docs[0];
       const data = d.data() as Omit<Article, 'id'>;
@@ -547,7 +556,7 @@ export async function recordArticleViewInFirestore(slugOrId: string): Promise<nu
     let articleDocRef = doc(db, 'articles', slugOrId);
     let snap = await getDoc(articleDocRef);
     if (!snap.exists()) {
-      const q = query(collection(db, 'articles'), where('slug', '==', slugOrId));
+      const q = query(collection(db, 'articles'), where('slug', '==', slugOrId), where('status', '==', 'published'));
       const s = await getDocs(q);
       if (!s.empty) {
         articleDocRef = doc(db, 'articles', s.docs[0].id);
@@ -689,6 +698,15 @@ export async function signInWithGoogle(): Promise<{ user: User; firebaseUser: Fi
     const result = await signInWithPopup(auth, googleProvider);
     const fbUser = result.user;
 
+    // Only the blog owner may enter the admin dashboard.
+    const allowed = (import.meta.env.VITE_ADMIN_EMAILS || 'codewithkakes@gmail.com')
+      .split(',')
+      .map((e: string) => e.trim().toLowerCase());
+    if (!fbUser.email || !fbUser.emailVerified || !allowed.includes(fbUser.email.toLowerCase())) {
+      await signOut(auth);
+      throw new Error('This Google account is not allowed to manage CodeWithKakes.');
+    }
+
     const user: User = {
       id: fbUser.uid,
       name: fbUser.displayName || 'Admin Kakes',
@@ -721,41 +739,18 @@ export async function signInWithEmail(email: string, password?: string): Promise
   try {
     let fbUser: FirebaseUser;
     
-    // Attempt real Firebase Email/Password auth if password provided
-    if (password) {
-      try {
-        const result = await signInWithEmailAndPassword(auth, email, password);
-        fbUser = result.user;
-      } catch (err: any) {
-        // If email/password is restricted/disabled in Firebase Console or credentials fail,
-        // fall back to anonymous authentication for the admin session so sign-in ALWAYS succeeds!
-        console.warn('Firebase Email/Password auth error, falling back to anonymous admin session:', err?.code || err?.message);
-        try {
-          const anonResult = await signInAnonymously(auth);
-          fbUser = anonResult.user;
-
-          try {
-            await setDoc(doc(db, 'admins', fbUser.uid), {
-              email: email || 'codewithkakes@gmail.com',
-              role: 'admin',
-              updated_at: new Date().toISOString(),
-            }, { merge: true });
-          } catch (e) {
-            console.warn('Could not auto-promote anonymous session to admin:', e);
-          }
-        } catch (anonErr) {
-          throw err;
-        }
-      }
-    } else {
-      const anonResult = await signInAnonymously(auth);
-      fbUser = anonResult.user;
+    // Real Firebase Email/Password auth only. No anonymous "always succeeds" fallback:
+    // a wrong password must fail.
+    if (!password) {
+      throw new Error('Please enter your password.');
     }
+    const result = await signInWithEmailAndPassword(auth, email, password);
+    fbUser = result.user;
 
     const user: User = {
       id: fbUser.uid,
       name: fbUser.displayName || 'Kakes David',
-      email: email || 'codewithkakes@gmail.com',
+      email: fbUser.email || email,
       role: 'admin',
       avatar: fbUser.photoURL || '/kakes_david.jpeg',
       created_at: new Date().toISOString(),

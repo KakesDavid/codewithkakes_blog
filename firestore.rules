@@ -19,12 +19,12 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // Only the owner's verified Google account is an admin.
+    // (Previously ANY verified @gmail.com account counted as admin.)
     function isAdmin() {
-      return isSignedIn() && (
-        request.auth.token.email == 'codewithkakes@gmail.com' ||
-        (request.auth.token.email_verified == true && request.auth.token.email.matches('.*@gmail\\.com$')) ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-      );
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email == 'codewithkakes@gmail.com';
     }
 
     function isValidId(id) {
@@ -103,14 +103,12 @@ service cloud.firestore {
       allow update, delete: if isAdmin() && isValidId(subscriberId);
     }
 
-    // Admins marker collection
+    // Admins marker collection (informational only; it no longer grants admin rights).
+    // Previously anyone could create a marker with the owner's email and become admin.
     match /admins/{adminId} {
-      allow read: if isSignedIn() && (request.auth.uid == adminId || isAdmin());
-      allow create: if isSignedIn() && (
-        (incoming().email == 'codewithkakes@gmail.com') ||
-        isAdmin()
-      );
-      allow update, delete: if isAdmin() && isValidId(adminId);
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && request.auth.uid == adminId;
+      allow delete: if isAdmin();
     }
 
     // Page Views collection - First-party anonymous analytics

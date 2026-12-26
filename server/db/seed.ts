@@ -2,9 +2,10 @@ import bcrypt from 'bcryptjs';
 import { RelationalDatabaseSchema, AdvertiserEntity, AdCampaignEntity } from './schema.js';
 
 export function getInitialSeedData(): RelationalDatabaseSchema {
-  // Pre-hashed password for 'admin123'
-  // $2a$10$wTqS8i4Ksm8D5fVp00465.v25ZqWb1r65z1GjR8y7sZz8oY6z3wO6
-  const passwordHash = bcrypt.hashSync('admin123', 10);
+  // No default password. Set ADMIN_PASSWORD (12+ characters) in the server environment
+  // to enable email/password login. Without it, sign in with Google (ADMIN_EMAILS).
+  const adminPassword = process.env.ADMIN_PASSWORD?.trim();
+  const passwordHash = adminPassword && adminPassword.length >= 12 ? bcrypt.hashSync(adminPassword, 10) : '';
 
   const users = [
     {
@@ -16,16 +17,6 @@ export function getInitialSeedData(): RelationalDatabaseSchema {
       avatar: '/kakes_david.jpeg',
       created_at: '2026-01-01T00:00:00.000Z',
       updated_at: '2026-01-01T00:00:00.000Z',
-    },
-    {
-      id: 'usr-alex-02',
-      name: 'Alex Vance',
-      email: 'alex@codewithkakes.com',
-      password_hash: passwordHash,
-      role: 'author' as const,
-      avatar: '/kakes_david.jpeg',
-      created_at: '2026-02-01T00:00:00.000Z',
-      updated_at: '2026-02-01T00:00:00.000Z',
     },
   ];
 
@@ -310,197 +301,14 @@ Learn how volume mounts, healthchecks, and internal networks eliminate environme
     { article_id: 'art-07-fastapi-aws', tag_id: 'tag-aws' },
   ];
 
-  const newsletter_subscribers = [
-    {
-      id: 'sub-01',
-      email: 'codewithkakes@gmail.com',
-      name: 'Kakes David',
-      status: 'active' as const,
-      subscribed_at: '2026-09-01T10:00:00.000Z',
-    },
-    {
-      id: 'sub-02',
-      email: 'sarah.engineer@techcorp.io',
-      name: 'Sarah Chen',
-      status: 'active' as const,
-      subscribed_at: '2026-09-15T14:30:00.000Z',
-    },
-  ];
+  // Demo data removed: real newsletter subscribers are added from the admin dashboard.
+  const newsletter_subscribers: any[] = [];
 
-  const advertisers: AdvertiserEntity[] = [
-    {
-      id: 'adv-neon-01',
-      name: 'Neon Serverless Postgres',
-      contact_name: 'Sarah Lin',
-      email: 'partnerships@neon.tech',
-      phone: '+1 415-555-0192',
-      website_url: 'https://neon.tech',
-      description: 'Serverless Postgres built for scale and instant branching for modern developers.',
-      internal_notes: 'Key partner for backend and cloud databases.',
-      is_archived: false,
-      created_at: '2026-09-01T00:00:00.000Z',
-      updated_at: '2026-09-01T00:00:00.000Z',
-    },
-    {
-      id: 'adv-cursor-02',
-      name: 'Cursor AI',
-      contact_name: 'Elena Vance',
-      email: 'ads@cursor.sh',
-      phone: '+1 415-555-0144',
-      website_url: 'https://cursor.sh',
-      description: 'The AI-first Code Editor built for software engineering productivity.',
-      internal_notes: 'Direct sponsorship contract.',
-      is_archived: false,
-      created_at: '2026-09-10T00:00:00.000Z',
-      updated_at: '2026-09-10T00:00:00.000Z',
-    },
-    {
-      id: 'adv-supabase-03',
-      name: 'Supabase',
-      contact_name: 'Mark Tech',
-      email: 'sponsor@supabase.com',
-      phone: '+1 415-555-0188',
-      website_url: 'https://supabase.com',
-      description: 'The open source Firebase alternative with real-time PostgreSQL database and auth.',
-      internal_notes: 'Quarterly sponsor for tutorials and dev tools.',
-      is_archived: false,
-      created_at: '2026-09-15T00:00:00.000Z',
-      updated_at: '2026-09-15T00:00:00.000Z',
-    },
-  ];
+  // Demo data removed: real advertisers are added from the admin dashboard.
+  const advertisers: AdvertiserEntity[] = [];
 
-  const ad_campaigns: AdCampaignEntity[] = [
-    {
-      id: 'camp-cursor-active',
-      name: 'Cursor AI Code Assistant Promo',
-      advertiser_id: 'adv-cursor-02',
-      ad_format: 'banner',
-      placement_id: 'homepage_top_banner',
-      start_at: '2026-10-01T00:00:00.000Z',
-      end_at: '2026-11-01T00:00:00.000Z',
-      timezone: 'UTC',
-      status: 'active',
-      destination_url: 'https://cursor.sh',
-      image_url: '/images/hero_openai_laptop_1791327071378.jpg',
-      headline: 'Supercharge Your Engineering with Cursor AI',
-      description: 'Build software faster with inline predictions and intelligent agents.',
-      cta_label: 'Download Free',
-      alt_text: 'Cursor AI Editor Banner',
-      sponsored_label: 'Sponsored',
-      payment_status: 'paid',
-      agreed_price: 1200,
-      created_at: '2026-09-28T10:00:00.000Z',
-      updated_at: '2026-10-01T00:00:00.000Z',
-    },
-    {
-      id: 'camp-neon-scheduled',
-      name: 'Neon Serverless Postgres Special',
-      advertiser_id: 'adv-neon-01',
-      ad_format: 'banner',
-      placement_id: 'article_top_banner',
-      start_at: '2026-10-15T00:00:00.000Z',
-      end_at: '2026-11-15T00:00:00.000Z',
-      timezone: 'UTC',
-      status: 'scheduled',
-      destination_url: 'https://neon.tech',
-      image_url: '/images/article_cloud_servers_1791327093975.jpg',
-      headline: 'Instant Postgres Databases on AWS and Azure',
-      description: 'Zero maintenance, automated branching, and autoscaling to zero.',
-      cta_label: 'Start Free',
-      alt_text: 'Neon Cloud Database',
-      sponsored_label: 'Partner',
-      payment_status: 'paid',
-      agreed_price: 950,
-      created_at: '2026-10-02T11:00:00.000Z',
-      updated_at: '2026-10-02T11:00:00.000Z',
-    },
-    {
-      id: 'camp-supabase-paused',
-      name: 'Supabase Vector Embeddings Spotlight',
-      advertiser_id: 'adv-supabase-03',
-      ad_format: 'banner',
-      placement_id: 'homepage_content_banner',
-      start_at: '2026-10-05T00:00:00.000Z',
-      end_at: '2026-11-05T00:00:00.000Z',
-      timezone: 'UTC',
-      status: 'paused',
-      destination_url: 'https://supabase.com',
-      image_url: '/images/article_developer_tools_1791327083134.jpg',
-      headline: 'Store Vector Embeddings at Scale with Supabase',
-      description: 'PostgreSQL with pgvector for fast hybrid semantic search.',
-      cta_label: 'Explore Vectors',
-      alt_text: 'Supabase Vector Database',
-      sponsored_label: 'Sponsored',
-      payment_status: 'unpaid',
-      agreed_price: 800,
-      created_at: '2026-10-03T09:00:00.000Z',
-      updated_at: '2026-10-06T14:00:00.000Z',
-    },
-    {
-      id: 'camp-neon-completed',
-      name: 'Summer Developer Tooling Showcase',
-      advertiser_id: 'adv-neon-01',
-      ad_format: 'banner',
-      placement_id: 'article_sidebar',
-      start_at: '2026-08-01T00:00:00.000Z',
-      end_at: '2026-09-01T00:00:00.000Z',
-      timezone: 'UTC',
-      status: 'completed',
-      destination_url: 'https://neon.tech',
-      image_url: '/images/article_cloud_servers_1791327093975.jpg',
-      headline: 'Fast Cloud Database Deployments',
-      description: 'Spin up full database branches in under 1 second.',
-      cta_label: 'Learn More',
-      alt_text: 'Neon Postgres Showcase',
-      sponsored_label: 'Sponsored',
-      payment_status: 'paid',
-      agreed_price: 1500,
-      created_at: '2026-07-25T10:00:00.000Z',
-      updated_at: '2026-09-01T00:00:00.000Z',
-    },
-    {
-      id: 'camp-cursor-draft',
-      name: 'Cursor Enterprise Security Whitepaper',
-      advertiser_id: 'adv-cursor-02',
-      ad_format: 'banner',
-      placement_id: 'article_in_content',
-      start_at: '2026-10-20T00:00:00.000Z',
-      end_at: '2026-11-20T00:00:00.000Z',
-      timezone: 'UTC',
-      status: 'draft',
-      destination_url: 'https://cursor.sh/security',
-      image_url: '/images/article_cybersecurity_1791327104374.jpg',
-      headline: 'Zero-Retention Privacy for AI Engineering',
-      description: 'SOC 2 Type II certified AI development environment.',
-      cta_label: 'Read Whitepaper',
-      alt_text: 'Cursor Security',
-      sponsored_label: 'Sponsored',
-      payment_status: 'unpaid',
-      created_at: '2026-10-07T12:00:00.000Z',
-      updated_at: '2026-10-07T12:00:00.000Z',
-    },
-    {
-      id: 'camp-supabase-pending',
-      name: 'Supabase Realtime Multiplayer Engine',
-      advertiser_id: 'adv-supabase-03',
-      ad_format: 'banner',
-      placement_id: 'category_top_banner',
-      start_at: '2026-10-18T00:00:00.000Z',
-      end_at: '2026-11-18T00:00:00.000Z',
-      timezone: 'UTC',
-      status: 'pending_approval',
-      destination_url: 'https://supabase.com/realtime',
-      image_url: '/images/article_ai_robot_1791327113943.jpg',
-      headline: 'Multiplayer WebSockets at Global Scale',
-      description: 'Broadcast and Presence with low-latency global clusters.',
-      cta_label: 'Try Realtime',
-      alt_text: 'Supabase Realtime',
-      sponsored_label: 'Partner',
-      payment_status: 'unpaid',
-      created_at: '2026-10-08T09:00:00.000Z',
-      updated_at: '2026-10-08T09:00:00.000Z',
-    },
-  ];
+  // Demo data removed: real ad campaigns are added from the admin dashboard.
+  const ad_campaigns: AdCampaignEntity[] = [];
 
   return {
     users,

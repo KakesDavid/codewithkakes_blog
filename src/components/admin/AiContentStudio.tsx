@@ -53,6 +53,8 @@ const CONTENT_TYPES: AiContentType[] = [
 ];
 
 const TARGET_LENGTHS: AiTargetLength[] = [
+  '1,500–2,500 words',
+  '1,200–1,800 words',
   '400–700 words',
   '300–500 words',
   '600–900 words',
@@ -72,7 +74,7 @@ export const AiContentStudio: React.FC<AiContentStudioProps> = ({
   // Step 1: Form state
   const [topic, setTopic] = useState('');
   const [contentType, setContentType] = useState<AiContentType>('Technology Explainer');
-  const [targetLength, setTargetLength] = useState<AiTargetLength>('400–700 words');
+  const [targetLength, setTargetLength] = useState<AiTargetLength>('1,500–2,500 words');
   const [researchDepth, setResearchDepth] = useState<AiResearchDepth>('Standard');
   const [categoryId, setCategoryId] = useState(categories[0]?.id || '');
   const [additionalInstructions, setAdditionalInstructions] = useState('');

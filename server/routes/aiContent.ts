@@ -16,7 +16,7 @@ export async function handleResearch(req: AuthenticatedRequest, res: any) {
   const {
     topic,
     contentType = 'Technology Explainer',
-    targetLength = '400–700 words',
+    targetLength = '1,500–2,500 words',
     researchDepth = 'Standard',
     categoryId,
     additionalInstructions,
@@ -88,7 +88,7 @@ export async function handleGenerate(req: AuthenticatedRequest, res: any) {
     topic,
     prompt,
     contentType = 'Technology Explainer',
-    targetLength = '400–700 words',
+    targetLength = '1,500–2,500 words',
     researchDepth = 'Standard',
     categoryId,
     additionalInstructions,

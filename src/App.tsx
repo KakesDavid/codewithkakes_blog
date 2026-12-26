@@ -45,6 +45,21 @@ export default function App() {
   // Core Data States
   const [articles, setArticles] = useState<Article[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+
+  // Public menus only show sections that have at least one published post.
+  // A section appears automatically once you publish its first article.
+  const visibleCategories = useMemo(
+    () =>
+      categories.filter((cat) =>
+        articles.some(
+          (a) =>
+            a.category_id === cat.id ||
+            a.category?.id === cat.id ||
+            (a.category?.slug || '').toLowerCase() === (cat.slug || '').toLowerCase()
+        )
+      ),
+    [categories, articles]
+  );
   const [loading, setLoading] = useState(true);
   const [dataError, setDataError] = useState<string | null>(null);
 
@@ -374,7 +389,7 @@ export default function App() {
       <SEO {...seoConfig} />
 
       <Navbar
-        categories={categories}
+        categories={visibleCategories}
         activeCategorySlug={currentCategorySlug}
         isHomeActive={router.route === 'home'}
         onNavigate={router.navigate}
@@ -528,7 +543,7 @@ export default function App() {
 
                       {/* Explore by Category */}
                       <CategorySection
-                        categories={categories}
+                        categories={visibleCategories}
                         loading={loading}
                         onNavigate={router.navigate}
                       />
@@ -561,7 +576,7 @@ export default function App() {
 
       {/* 4. Global Footer */}
       <Footer
-        categories={categories}
+        categories={visibleCategories}
         onNavigate={router.navigate}
         onOpenSubscribe={() => setIsSubscribeOpen(true)}
         onOpenCookieSettings={() => setIsCookieSettingsOpen(true)}
