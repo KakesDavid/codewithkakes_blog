@@ -21,7 +21,7 @@ export const InlineText: React.FC<InlineTextProps> = ({ text }) => {
       tokens.push(
         <code
           key={key++}
-          className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-neutral-900 text-blue-600 dark:text-red-400 font-mono text-[0.88em] border border-slate-200/60 dark:border-neutral-800"
+          className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-neutral-900 text-red-600 dark:text-red-400 font-mono text-[0.88em] border border-slate-200/60 dark:border-neutral-800"
         >
           {codeMatch[1]}
         </code>
@@ -66,7 +66,7 @@ export const InlineText: React.FC<InlineTextProps> = ({ text }) => {
             href={url}
             target={url.startsWith('http') ? '_blank' : undefined}
             rel="noreferrer"
-            className="text-blue-600 dark:text-red-500 font-medium underline underline-offset-2 hover:text-blue-700 dark:hover:text-red-400 transition-colors"
+            className="text-red-600 dark:text-red-500 font-medium underline underline-offset-2 hover:text-red-700 dark:hover:text-red-400 transition-colors"
           >
             {linkMatch[1]}
           </a>

@@ -30,7 +30,7 @@ export const NewsletterCard: React.FC = () => {
   return (
     <div className="bg-white dark:bg-black rounded-xl border border-slate-200/90 dark:border-neutral-900 p-6 shadow-xs">
       {/* Icon */}
-      <div className="w-10 h-10 rounded-lg flex items-center justify-center text-blue-600 dark:text-red-500 mb-3">
+      <div className="w-10 h-10 rounded-lg flex items-center justify-center text-red-600 dark:text-red-500 mb-3">
         <Send className="w-5 h-5 -rotate-12 stroke-[2.2]" />
       </div>
 
@@ -76,7 +76,7 @@ export const NewsletterCard: React.FC = () => {
                 if (error) setError('');
               }}
               placeholder="Enter your email address"
-              className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-neutral-800 bg-[#FBFBFC] dark:bg-neutral-900 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-red-500/20 focus:border-blue-500 dark:focus:border-red-600 transition-all"
+              className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-neutral-800 bg-[#FBFBFC] dark:bg-neutral-900 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-red-500/20 dark:focus:ring-red-500/20 focus:border-red-500 dark:focus:border-red-600 transition-all"
             />
             {error && <p className="text-[11px] text-rose-500 mt-1">{error}</p>}
           </div>

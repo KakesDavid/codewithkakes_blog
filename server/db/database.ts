@@ -18,6 +18,8 @@ import {
 } from './schema.js';
 import { getInitialSeedData } from './seed.js';
 
+import { hydrateAdsFromFirestore, scheduleAdsPersist } from '../services/adsPersistence.js';
+
 const DATA_DIR = path.resolve(process.cwd(), 'server/data');
 const DB_FILE = path.join(DATA_DIR, 'blog_relational.json');
 
@@ -39,6 +41,7 @@ const DEFAULT_ADS_SETTINGS: AdsSettingsEntity = {
     article_end_content: true,
     category_top_banner: true,
     global_popup: true,
+    sticky_anchor: true,
   },
   updated_at: new Date().toISOString(),
 };
@@ -78,7 +81,14 @@ export class RelationalDatabase {
           }
           parsed.ad_assets = parsed.ad_assets || [];
           parsed.ad_events = parsed.ad_events || [];
-          parsed.ads_settings = parsed.ads_settings || DEFAULT_ADS_SETTINGS;
+          parsed.ads_settings = {
+            ...DEFAULT_ADS_SETTINGS,
+            ...(parsed.ads_settings || {}),
+            placements_enabled: {
+              ...DEFAULT_ADS_SETTINGS.placements_enabled,
+              ...(parsed.ads_settings?.placements_enabled || {}),
+            },
+          };
           return parsed;
         }
       } catch (err) {
@@ -97,8 +107,18 @@ export class RelationalDatabase {
   }
 
   private save(data: RelationalDatabaseSchema) {
-    fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2), 'utf-8');
     this.data = data;
+    try {
+      fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2), 'utf-8');
+    } catch (err: any) {
+      // Read-only or ephemeral file systems: Firestore (below) is the durable copy.
+      console.warn('[db] Could not write local data file:', err?.message || err);
+    }
+    scheduleAdsPersist(data);
+  }
+
+  hydrateDurableStorage(): Promise<boolean> {
+    return hydrateAdsFromFirestore(this.data);
   }
 
   // --- Helper: Join Article with Category, Author, Tags ---
@@ -1062,7 +1082,9 @@ export class RelationalDatabase {
       }
 
       // Category targeting check
-      if (c.targeting_categories && c.targeting_categories.length > 0 && categorySlug) {
+      if (c.targeting_categories && c.targeting_categories.length > 0) {
+        // Category-targeted ads only appear on pages of those categories
+        if (!categorySlug) return false;
         const matches = c.targeting_categories.some(
           (cat) => cat.toLowerCase() === categorySlug.toLowerCase()
         );
@@ -1423,3 +1445,4 @@ export class RelationalDatabase {
 }
 
 export const relationalDb = new RelationalDatabase();
+export const adsStorageReady: Promise<boolean> = relationalDb.hydrateDurableStorage();

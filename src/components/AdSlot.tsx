@@ -1,8 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { api } from '../services/api';
 import { ServedAdPayload, PlacementId } from '../types/ads';
-import { ExternalLink } from 'lucide-react';
-import { handleAdImageError } from '../utils/adImages';
+import { SponsoredAdCard, AdDisclosure } from './ads/SponsoredAdCard';
 import { AdSenseUnit, isAdSenseConfigured } from './AdSenseUnit';
 
 export type AdSlotType =
@@ -36,7 +35,7 @@ export const AdSlot: React.FC<AdSlotProps> = ({
   const [ad, setAd] = useState<ServedAdPayload | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [recordedImpression, setRecordedImpression] = useState(false);
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const containerRef = useRef<HTMLElement | null>(null);
 
   // Map legacy type to registered PlacementId
   const resolvedPlacement: PlacementId = explicitPlacement || (() => {
@@ -63,7 +62,7 @@ export const AdSlot: React.FC<AdSlotProps> = ({
         if (!isMounted) return;
         if (ads && ads.length > 0) {
           // Select first eligible active campaign (or rotate if multiple)
-          setAd(ads[0]);
+          setAd(ads[Math.floor(Math.random() * ads.length)]);
         } else {
           setAd(null);
         }
@@ -151,68 +150,13 @@ export const AdSlot: React.FC<AdSlotProps> = ({
   const isSidebar = ad.placement_id === 'article_sidebar';
 
   return (
-    <div
-      ref={containerRef}
-      className={`flex flex-col items-center justify-center w-full max-w-full my-4 sm:my-6 select-none animate-fade-in ${className}`}
+    <aside
+      ref={containerRef as any}
+      aria-label="Advertisement"
+      className={`w-full max-w-full my-6 sm:my-8 ${isSidebar ? 'max-w-[336px] mx-auto' : 'max-w-3xl mx-auto'} ${className}`}
     >
-      {/* Sponsored attribution badge */}
-      <div className="flex items-center justify-between w-full max-w-4xl px-1 pb-1 text-[10px] uppercase font-bold tracking-wider text-slate-400 dark:text-neutral-500">
-        <span>{ad.sponsored_label || 'SPONSORED'} · {ad.advertiser_name}</span>
-        <span className="text-[9px] lowercase font-normal opacity-75">direct partner</span>
-      </div>
-
-      <a
-        href={ad.click_url}
-        target="_blank"
-        rel="sponsored noopener noreferrer"
-        className={`group block relative overflow-hidden rounded-xl border border-slate-200/90 dark:border-neutral-800 bg-white dark:bg-black shadow-xs hover:border-blue-500 dark:hover:border-red-500 transition-all ${
-          isSidebar ? 'w-full max-w-[300px]' : 'w-full max-w-4xl'
-        }`}
-      >
-        <div className="relative overflow-hidden bg-slate-100 dark:bg-neutral-950">
-          <picture>
-            {ad.mobile_image_url && (
-              <source media="(max-width: 639px)" srcSet={ad.mobile_image_url} />
-            )}
-            <img
-              src={ad.image_url}
-              alt={ad.alt_text || ad.headline || 'Advertisement'}
-              loading="lazy"
-              onError={(e) => handleAdImageError(e, ad.image_url)}
-              className={`w-full object-cover transition-transform duration-300 group-hover:scale-[1.01] ${
-                isSidebar ? 'aspect-[300/250] max-h-[250px]' : 'aspect-[728/90] sm:aspect-[970/90] max-h-[140px]'
-              }`}
-            />
-          </picture>
-
-          {/* Optional Overlay Banner Details if Headline present */}
-          {(ad.headline || ad.description) && (
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent p-3 sm:p-4 flex flex-col justify-end text-white">
-              {ad.headline && (
-                <h4 className="text-xs sm:text-sm font-bold line-clamp-1 drop-shadow-sm">
-                  {ad.headline}
-                </h4>
-              )}
-              {ad.description && (
-                <p className="text-[10px] sm:text-xs text-white/90 line-clamp-1 mt-0.5 hidden sm:block">
-                  {ad.description}
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Action strip */}
-        <div className="px-3 py-1.5 bg-slate-50 dark:bg-neutral-950 border-t border-slate-100 dark:border-neutral-900 flex items-center justify-between text-[11px]">
-          <span className="font-semibold text-slate-800 dark:text-neutral-200 truncate">
-            {ad.headline || ad.advertiser_name}
-          </span>
-          <span className="inline-flex items-center gap-1 font-bold text-blue-600 dark:text-red-500 group-hover:underline shrink-0 ml-2">
-            <span>{ad.cta_label || 'Learn More'}</span>
-            <ExternalLink className="w-3 h-3" />
-          </span>
-        </div>
-      </a>
-    </div>
+      <AdDisclosure ad={ad} className="mb-2 px-0.5" />
+      <SponsoredAdCard ad={ad} layout={isSidebar ? 'rectangle' : 'leaderboard'} />
+    </aside>
   );
 };

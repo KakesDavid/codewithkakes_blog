@@ -183,6 +183,8 @@ export interface AdCampaignEntity {
   cta_label?: string;
   alt_text?: string;
   sponsored_label?: string;
+  /** sponsor = paid by an advertiser, affiliate = your affiliate link, own = your own product/content */
+  ad_kind?: 'sponsor' | 'affiliate' | 'own';
   carousel_items?: CarouselItemEntity[];
   popup_delay_seconds?: number;
   popup_scroll_threshold?: number;

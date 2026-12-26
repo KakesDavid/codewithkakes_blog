@@ -12,6 +12,7 @@ import { TrendingSidebar } from './components/TrendingSidebar';
 import { NewsletterCard } from './components/NewsletterCard';
 import { AdSlot } from './components/AdSlot';
 import { AdModalPopup } from './components/AdModalPopup';
+import { StickyAnchorAd } from './components/StickyAnchorAd';
 import { SponsoredCarousel } from './components/SponsoredCarousel';
 import { ArticleDetailView } from './components/ArticleDetailView';
 import { ArticleListView } from './components/ArticleListView';
@@ -123,20 +124,26 @@ export default function App() {
     }
   };
 
-  // Admin Auth State
-  const [adminToken, setAdminToken] = useState<string | null>(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('cwk_admin_token');
+  // Admin Auth State (session issued only after Google sign-in + emailed one-time code)
+  const readStoredSession = (): { token: string | null; user: User | null } => {
+    if (typeof window === 'undefined') return { token: null, user: null };
+    try {
+      const token = localStorage.getItem('cwk_admin_token');
+      const user = localStorage.getItem('cwk_admin_user');
+      const expires = localStorage.getItem('cwk_admin_expires');
+      if (!token || !user || !expires || new Date(expires).getTime() <= Date.now()) {
+        localStorage.removeItem('cwk_admin_token');
+        localStorage.removeItem('cwk_admin_user');
+        localStorage.removeItem('cwk_admin_expires');
+        return { token: null, user: null };
+      }
+      return { token, user: JSON.parse(user) };
+    } catch {
+      return { token: null, user: null };
     }
-    return null;
-  });
-  const [adminUser, setAdminUser] = useState<User | null>(() => {
-    if (typeof window !== 'undefined') {
-      const u = localStorage.getItem('cwk_admin_user');
-      return u ? JSON.parse(u) : null;
-    }
-    return null;
-  });
+  };
+  const [adminToken, setAdminToken] = useState<string | null>(() => readStoredSession().token);
+  const [adminUser, setAdminUser] = useState<User | null>(() => readStoredSession().user);
 
   // Dark Mode State
   const [isDark, setIsDark] = useState<boolean>(() => {
@@ -159,44 +166,37 @@ export default function App() {
     }
   }, [isDark]);
 
-  // Sync Firebase Auth with app state
+  // Keep the admin session honest: it ends when it expires, when the server rejects it,
+  // or when the Google account signs out.
   useEffect(() => {
-    const { auth } = api; // Or import auth directly if exported
-    if (!auth) return;
-
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      if (user) {
-        // User is signed into Firebase
-        const token = await user.getIdToken();
-        const adminUser = {
-          id: user.uid,
-          name: user.displayName || 'Admin',
-          email: user.email || 'codewithkakes@gmail.com',
-          role: 'admin',
-          avatar: user.photoURL || '/kakes_david.jpeg',
-        };
-        
-        setAdminToken(token);
-        setAdminUser(adminUser as User);
-        localStorage.setItem('cwk_admin_token', token);
-        localStorage.setItem('cwk_admin_user', JSON.stringify(adminUser));
-      } else {
-        // User is signed out of Firebase
-        // But only clear if they were previously logged in via Firebase
-        const token = localStorage.getItem('cwk_admin_token');
-        const wasFirebaseLogin = token?.startsWith('firebase') || (token && token.length > 50);
-        
-        if (wasFirebaseLogin) {
-          // setAdminToken(null);
-          // setAdminUser(null);
-          // localStorage.removeItem('cwk_admin_token');
-          // localStorage.removeItem('cwk_admin_user');
-        }
-      }
+    if (!adminToken) return;
+    let cancelled = false;
+    const clear = () => {
+      if (cancelled) return;
+      localStorage.removeItem('cwk_admin_token');
+      localStorage.removeItem('cwk_admin_user');
+      localStorage.removeItem('cwk_admin_expires');
+      setAdminToken(null);
+      setAdminUser(null);
+    };
+    api.getMe(adminToken).catch((err: any) => {
+      if (err?.status === 401 || err?.status === 403) clear();
     });
-
-    return () => unsubscribe();
-  }, []);
+    const expires = localStorage.getItem('cwk_admin_expires');
+    const ms = expires ? new Date(expires).getTime() - Date.now() : 0;
+    const timer = setTimeout(clear, Math.max(0, Math.min(ms, 2147483000)));
+    const { auth } = api;
+    const unsubscribe = auth
+      ? onAuthStateChanged(auth, (user) => {
+          if (!user) clear();
+        })
+      : () => undefined;
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [adminToken]);
 
   const toggleTheme = () => setIsDark((prev) => !prev);
 
@@ -312,8 +312,10 @@ export default function App() {
 
   // Handle Admin Logout
   const handleAdminLogout = () => {
+    api.logout(adminToken).catch(() => undefined);
     localStorage.removeItem('cwk_admin_token');
     localStorage.removeItem('cwk_admin_user');
+    localStorage.removeItem('cwk_admin_expires');
     setAdminToken(null);
     setAdminUser(null);
     router.navigate('/');
@@ -584,6 +586,7 @@ export default function App() {
 
       {/* Global Image Popup Ad Modal (Triggered for visitors on public routes based on active campaigns & frequency caps) */}
       {!router.route.startsWith('admin') && <AdModalPopup />}
+      {!router.route.startsWith('admin') && <StickyAnchorAd />}
 
       {/* Newsletter Subscription Modal */}
       <SubscribeModal

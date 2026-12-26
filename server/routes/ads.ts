@@ -1,9 +1,60 @@
 import { Router, Response } from 'express';
-import { relationalDb } from '../db/database.js';
+import { relationalDb, adsStorageReady } from '../db/database.js';
 import { requireAuth, requireRole, AuthenticatedRequest } from '../middleware/auth.js';
 import { runScheduledAssetCleanup, destroyCloudinaryAsset } from '../services/cloudinaryCleanup.js';
 
 export const adsRouter = Router();
+
+// Wait until ads have been loaded from durable storage before serving or editing them.
+adsRouter.use(async (_req, _res, next) => {
+  try {
+    await Promise.race([adsStorageReady, new Promise((r) => setTimeout(r, 8000))]);
+  } catch {
+    // fall through with local data
+  }
+  next();
+});
+
+const BOT_UA = /bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegrambot|preview|curl|wget|python|headless|lighthouse/i;
+function isLikelyBot(ua?: string) {
+  return !ua || BOT_UA.test(ua);
+}
+
+// De-duplicate events: one impression/click per visitor, campaign and placement every 30 minutes
+const recentEvents = new Map<string, number>();
+const ipEventCounts = new Map<string, { count: number; resetAt: number }>();
+function shouldCountEvent(ip: string, campaignId: string, placementId: string, type: string): boolean {
+  const now = Date.now();
+  const ipEntry = ipEventCounts.get(ip);
+  if (!ipEntry || ipEntry.resetAt < now) {
+    ipEventCounts.set(ip, { count: 1, resetAt: now + 60 * 60 * 1000 });
+  } else if (++ipEntry.count > 300) {
+    return false; // more than 300 events/hour from one address is not a real reader
+  }
+  const key = `${ip}|${campaignId}|${placementId}|${type}`;
+  const last = recentEvents.get(key);
+  if (last && now - last < 30 * 60 * 1000) return false;
+  recentEvents.set(key, now);
+  if (recentEvents.size > 50000) {
+    for (const [k, t] of recentEvents) if (now - t > 30 * 60 * 1000) recentEvents.delete(k);
+  }
+  return true;
+}
+
+function displayDomain(url?: string): string {
+  try {
+    return new URL(sanitizeUrl(url)).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}
+
+function labelFor(kind?: string, custom?: string): string {
+  if (custom && custom.trim() && custom.trim().toLowerCase() !== 'sponsored') return custom.trim();
+  if (kind === 'affiliate') return 'Affiliate';
+  if (kind === 'own') return 'From CodeWithKakes';
+  return 'Sponsored';
+}
 
 function sanitizeUrl(url?: string): string {
   if (!url) return '';
@@ -41,7 +92,8 @@ adsRouter.get('/serve', (req, res) => {
     // Format safe public payloads with server tracking click URLs
     const safePayloads = eligible.map((c) => {
       const clickUrl = `/api/ads/click/${encodeURIComponent(c.id)}?placement=${encodeURIComponent(c.placement_id)}`;
-      const advertiser = relationalDb.getAdvertiserById(c.advertiser_id);
+      const advertiser = c.advertiser_id ? relationalDb.getAdvertiserById(c.advertiser_id) : undefined;
+      const kind = c.ad_kind || (c.advertiser_id ? 'sponsor' : 'own');
 
       return {
         campaign_id: c.id,
@@ -53,12 +105,14 @@ adsRouter.get('/serve', (req, res) => {
         mobile_image_url: c.mobile_image_url,
         alt_text: c.alt_text || c.headline || 'Sponsored advertisement',
         cta_label: c.cta_label || 'Learn More',
-        advertiser_name: advertiser?.name || 'Partner',
-        sponsored_label: c.sponsored_label || 'Sponsored',
+        advertiser_name: advertiser?.name || (kind === 'own' ? 'CodeWithKakes' : displayDomain(c.destination_url) || 'Partner'),
+        sponsored_label: labelFor(kind, c.sponsored_label),
+        ad_kind: kind,
+        display_domain: displayDomain(c.destination_url || c.carousel_items?.[0]?.destination_url),
         click_url: clickUrl,
         carousel_items: c.carousel_items?.map((item) => ({
           ...item,
-          click_url: `/api/ads/click/${encodeURIComponent(c.id)}?placement=${encodeURIComponent(c.placement_id)}&target=${encodeURIComponent(item.destination_url)}`,
+          click_url: `/api/ads/click/${encodeURIComponent(c.id)}?placement=${encodeURIComponent(c.placement_id)}&item=${encodeURIComponent(item.id)}`,
         })),
         popup_config:
           c.ad_format === 'popup' || c.placement_id === 'global_popup'
@@ -101,14 +155,22 @@ adsRouter.post('/event', (req, res) => {
     return res.status(404).json({ success: false, error: 'Campaign not found.' });
   }
 
+  // Only impressions are reported by the browser; clicks are counted by the /click redirect.
+  if (event_type !== 'impression') {
+    return res.json({ success: true });
+  }
+  if (isLikelyBot(req.headers['user-agent']) || !shouldCountEvent(req.ip || 'unknown', campaign_id, placement_id, 'impression')) {
+    return res.json({ success: true });
+  }
+
   relationalDb.recordAdEvent({
     campaign_id,
-    placement_id,
+    placement_id: String(placement_id).slice(0, 64),
     event_type,
-    session_id,
-    page_path,
-    device_type,
-    referrer,
+    session_id: session_id ? String(session_id).slice(0, 64) : undefined,
+    page_path: page_path ? String(page_path).slice(0, 300) : undefined,
+    device_type: ['desktop', 'tablet', 'mobile'].includes(device_type) ? device_type : undefined,
+    referrer: referrer ? String(referrer).slice(0, 300) : undefined,
   });
 
   return res.json({ success: true });
@@ -120,27 +182,35 @@ adsRouter.post('/event', (req, res) => {
  */
 adsRouter.get('/click/:campaignId', (req, res: Response) => {
   const { campaignId } = req.params;
-  const placementId = (req.query.placement as string) || 'unknown';
-  const customTarget = (req.query.target as string) || undefined;
+  const placementId = String((req.query.placement as string) || 'unknown').slice(0, 64);
+  const itemId = (req.query.item as string) || undefined;
 
   const campaign = relationalDb.getCampaignById(campaignId);
   if (!campaign) {
-    return res.redirect('https://google.com');
+    return res.redirect(302, '/');
   }
 
-  // Record click event
-  relationalDb.recordAdEvent({
-    campaign_id: campaign.id,
-    placement_id: placementId,
-    event_type: 'click',
-    page_path: req.headers.referer || '/',
-    referrer: req.headers.referer,
-  });
+  // Destination comes only from the campaign itself (never from the URL), so this
+  // endpoint cannot be abused to redirect people to arbitrary sites.
+  const item = itemId ? campaign.carousel_items?.find((i) => i.id === itemId) : undefined;
+  const destination = sanitizeUrl(item?.destination_url || campaign.destination_url);
+  if (!destination) {
+    return res.redirect(302, '/');
+  }
 
-  let destination = customTarget || campaign.destination_url || 'https://google.com';
-  destination = sanitizeUrl(destination);
+  if (!isLikelyBot(req.headers['user-agent']) && shouldCountEvent(req.ip || 'unknown', campaign.id, placementId, 'click')) {
+    relationalDb.recordAdEvent({
+      campaign_id: campaign.id,
+      placement_id: placementId,
+      event_type: 'click',
+      page_path: String(req.headers.referer || '/').slice(0, 300),
+      referrer: req.headers.referer ? String(req.headers.referer).slice(0, 300) : undefined,
+    });
+  }
 
-  return res.redirect(destination);
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  return res.redirect(302, destination);
 });
 
 // ==============================================================
@@ -304,8 +374,15 @@ adsRouter.post('/campaigns', requireAuth, requireRole(['admin']), (req: Authenti
     return res.status(400).json({ success: false, error: 'Destination URL and creative image are required for banners.' });
   }
 
+  const ad_kind = ['sponsor', 'affiliate', 'own'].includes(req.body.ad_kind) ? req.body.ad_kind : (advertiser_id ? 'sponsor' : 'own');
+  if (ad_kind === 'sponsor' && !advertiser_id) {
+    return res.status(400).json({ success: false, error: 'Choose the advertiser who paid for this sponsored ad.' });
+  }
+
   const sanitizedBody = {
     ...req.body,
+    ad_kind,
+    advertiser_id: ad_kind === 'sponsor' ? advertiser_id : '',
     destination_url: sanitizeUrl(req.body.destination_url),
     carousel_items: Array.isArray(req.body.carousel_items)
       ? req.body.carousel_items.map((item: any) => ({ ...item, destination_url: sanitizeUrl(item.destination_url) }))
@@ -321,6 +398,7 @@ adsRouter.post('/campaigns', requireAuth, requireRole(['admin']), (req: Authenti
 adsRouter.put('/campaigns/:id', requireAuth, requireRole(['admin']), (req: AuthenticatedRequest, res) => {
   const payload = {
     ...req.body,
+    ...(req.body.ad_kind && !['sponsor', 'affiliate', 'own'].includes(req.body.ad_kind) ? { ad_kind: 'sponsor' } : {}),
     ...(req.body.destination_url ? { destination_url: sanitizeUrl(req.body.destination_url) } : {}),
     ...(req.body.carousel_items ? {
       carousel_items: req.body.carousel_items.map((item: any) => ({ ...item, destination_url: sanitizeUrl(item.destination_url) }))

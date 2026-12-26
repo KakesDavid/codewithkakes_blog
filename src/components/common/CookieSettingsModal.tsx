@@ -37,7 +37,7 @@ export const CookieSettingsModal: React.FC<CookieSettingsModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-neutral-850">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-red-950/60 text-blue-600 dark:text-red-500 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-500 flex items-center justify-center">
               <Sliders className="w-4 h-4" />
             </div>
             <div>
@@ -86,7 +86,7 @@ export const CookieSettingsModal: React.FC<CookieSettingsModalProps> = ({
           <div className="p-3.5 rounded-xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 space-y-2.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Cookie className="w-4 h-4 text-blue-600 dark:text-red-500" />
+                <Cookie className="w-4 h-4 text-red-600 dark:text-red-500" />
                 <span className="font-bold text-slate-900 dark:text-white">
                   Analytics & Experience Cookies
                 </span>
@@ -108,7 +108,7 @@ export const CookieSettingsModal: React.FC<CookieSettingsModalProps> = ({
                   onClick={() => setSelectedLevel('all')}
                   className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer ${
                     selectedLevel === 'all'
-                      ? 'bg-blue-600 dark:bg-red-600 text-white shadow-2xs'
+                      ? 'bg-red-600 dark:bg-red-600 text-white shadow-2xs'
                       : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
@@ -154,7 +154,7 @@ export const CookieSettingsModal: React.FC<CookieSettingsModalProps> = ({
             <button
               type="button"
               onClick={handleSave}
-              className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 dark:bg-red-600 dark:hover:bg-red-700 text-white shadow-xs transition-colors cursor-pointer"
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-red-600 hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-700 text-white shadow-xs transition-colors cursor-pointer"
             >
               Save Preferences
             </button>

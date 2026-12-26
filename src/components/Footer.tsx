@@ -24,7 +24,7 @@ export const Footer: React.FC<FooterProps> = ({
               <span className="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">
                 Code
               </span>
-              <span className="text-xl font-extrabold tracking-tight text-blue-600 dark:text-red-600">
+              <span className="text-xl font-extrabold tracking-tight text-red-600 dark:text-red-600">
                 WithKakes
               </span>
             </div>
@@ -46,7 +46,7 @@ export const Footer: React.FC<FooterProps> = ({
                 <li key={cat.id}>
                   <button
                     onClick={() => onNavigate(`/category/${cat.slug}`)}
-                    className="hover:text-blue-600 dark:hover:text-red-400 transition-colors cursor-pointer text-left"
+                    className="hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer text-left"
                   >
                     {cat.name}
                   </button>
@@ -65,7 +65,7 @@ export const Footer: React.FC<FooterProps> = ({
             </p>
             <button
               onClick={onOpenSubscribe}
-              className="text-xs font-semibold px-3.5 py-2 bg-blue-600 hover:bg-blue-700 dark:bg-red-600 dark:hover:bg-red-700 text-white rounded-md transition-colors cursor-pointer"
+              className="text-xs font-semibold px-3.5 py-2 bg-red-600 hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-700 text-white rounded-md transition-colors cursor-pointer"
             >
               Subscribe Now
             </button>
@@ -78,10 +78,10 @@ export const Footer: React.FC<FooterProps> = ({
             © 2026 CodeWithKakes. All rights reserved.
           </div>
           <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-5 gap-y-2">
-            <button onClick={() => onNavigate('/')} className="hover:text-blue-600 dark:hover:text-red-400 transition-colors cursor-pointer">Home</button>
-            <button onClick={onOpenCookieSettings} className="hover:text-blue-600 dark:hover:text-red-400 transition-colors cursor-pointer">Cookie Settings</button>
-            <a href="/sitemap.xml" target="_blank" className="hover:text-blue-600 dark:hover:text-red-400 transition-colors">Sitemap</a>
-            <a href="/robots.txt" target="_blank" className="hover:text-blue-600 dark:hover:text-red-400 transition-colors">Robots.txt</a>
+            <button onClick={() => onNavigate('/')} className="hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer">Home</button>
+            <button onClick={onOpenCookieSettings} className="hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer">Cookie Settings</button>
+            <a href="/sitemap.xml" target="_blank" className="hover:text-red-600 dark:hover:text-red-400 transition-colors">Sitemap</a>
+            <a href="/robots.txt" target="_blank" className="hover:text-red-600 dark:hover:text-red-400 transition-colors">Robots.txt</a>
           </div>
         </div>
       </div>

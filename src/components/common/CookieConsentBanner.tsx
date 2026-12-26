@@ -18,7 +18,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
       className="fixed bottom-0 inset-x-0 sm:bottom-5 sm:right-5 sm:left-auto sm:max-w-md z-50 p-4 sm:p-5 bg-white/95 dark:bg-black/95 backdrop-blur-md border border-slate-200 dark:border-neutral-800 rounded-t-2xl sm:rounded-2xl shadow-xl animate-fade-in text-slate-900 dark:text-white"
     >
       <div className="flex items-start gap-3">
-        <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-red-950/60 text-blue-600 dark:text-red-500 flex items-center justify-center shrink-0 mt-0.5">
+        <div className="w-8 h-8 rounded-lg bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-500 flex items-center justify-center shrink-0 mt-0.5">
           <Cookie className="w-4 h-4" />
         </div>
 
@@ -45,7 +45,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
         <button
           type="button"
           onClick={onAcceptAll}
-          className="w-full sm:w-auto px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 dark:bg-red-600 dark:hover:bg-red-700 text-white shadow-xs transition-colors focus:outline-none focus:ring-2 focus:ring-red-500 cursor-pointer text-center flex items-center justify-center gap-1.5"
+          className="w-full sm:w-auto px-4 py-2 rounded-lg text-xs font-semibold bg-red-600 hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-700 text-white shadow-xs transition-colors focus:outline-none focus:ring-2 focus:ring-red-500 cursor-pointer text-center flex items-center justify-center gap-1.5"
         >
           <Check className="w-3.5 h-3.5" />
           <span>Accept Cookies</span>

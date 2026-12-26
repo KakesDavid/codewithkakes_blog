@@ -1,192 +1,146 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import { api } from '../services/api';
 import { ServedAdPayload } from '../types/ads';
-import { X, ExternalLink, ShieldCheck } from 'lucide-react';
-import { handleAdImageError } from '../utils/adImages';
+import { SponsoredAdCard, AdDisclosure } from './ads/SponsoredAdCard';
 
+const SESSION_KEY = 'cwk_popup_shown_this_visit';
+
+function safeGet(store: Storage | undefined, key: string): string | null {
+  try {
+    return store?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+function safeSet(store: Storage | undefined, key: string, value: string) {
+  try {
+    store?.setItem(key, value);
+  } catch {
+    // private mode / storage full
+  }
+}
+
+/**
+ * Sponsor pop-up shown while reading.
+ * Rules (reader-friendly and Google-friendly):
+ *  - at most one pop-up per visit, and never again for the campaign's frequency cap
+ *  - only after the reader has spent a few seconds AND scrolled ~35% of the page
+ *  - closes with the X, "Not now", the Escape key or a click outside
+ */
 export const AdModalPopup: React.FC = () => {
   const [ad, setAd] = useState<ServedAdPayload | null>(null);
   const [isOpen, setIsOpen] = useState(false);
-  const [recordedImpression, setRecordedImpression] = useState(false);
+  const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
+    if (safeGet(window.sessionStorage, SESSION_KEY)) return;
     let isMounted = true;
-    if (typeof api?.getServedAds === 'function') {
-      api
-        .getServedAds('global_popup')
-        .then((ads) => {
-          if (!isMounted) return;
-          const popupAd = ads.find(
-            (a) => (a.ad_format === 'popup' || a.placement_id === 'global_popup') && (a.popup_config || a.image_url)
-          );
-          if (popupAd) {
-            // Provide default popup_config if not present
-            if (!popupAd.popup_config) {
-              popupAd.popup_config = {
-                delay_seconds: 5,
-                frequency_cap_hours: 24,
-                allow_mobile: true,
-              };
-            }
-            setAd(popupAd);
-          }
-        })
-        .catch(() => {
-          if (!isMounted) return;
-          setAd(null);
+    api
+      .getServedAds('global_popup')
+      .then((ads) => {
+        if (!isMounted) return;
+        const candidate = ads.find((a) => {
+          const capUntil = Number(safeGet(window.localStorage, `cwk_popup_cap_${a.campaign_id}`) || 0);
+          return Date.now() >= capUntil && (a.image_url || a.headline);
         });
-    }
-
+        if (candidate) setAd(candidate);
+      })
+      .catch(() => undefined);
     return () => {
       isMounted = false;
     };
   }, []);
 
   useEffect(() => {
-    if (!ad || !ad.popup_config) return;
+    if (!ad) return;
+    const config = ad.popup_config || { delay_seconds: 8, frequency_cap_hours: 24, allow_mobile: true };
+    if (config.allow_mobile === false && window.innerWidth < 640) return;
 
-    const config = ad.popup_config;
+    const scrollTarget = Math.max(config.scroll_threshold || 0, 35);
+    let delayPassed = false;
+    let shown = false;
 
-    // Check frequency cap in localStorage
-    const storageKey = `cwk_popup_dismissed_${ad.campaign_id}`;
-    const dismissedUntil = localStorage.getItem(storageKey);
-    if (dismissedUntil && Date.now() < parseInt(dismissedUntil, 10)) {
-      return; // Under frequency cap suppression
-    }
-
-    // Check mobile restriction
-    if (!config.allow_mobile && window.innerWidth < 640) {
-      return;
-    }
-
-    let delayTimer: any;
-    const triggerPopup = () => {
-      setIsOpen(true);
-      if (!recordedImpression) {
-        if (typeof api?.recordAdImpression === 'function') {
-          api.recordAdImpression({
-            campaign_id: ad.campaign_id,
-            placement_id: ad.placement_id,
-            page_path: window.location.pathname,
-          });
-        }
-        setRecordedImpression(true);
-      }
+    const scrolledEnough = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      return max <= 0 ? true : (window.scrollY / max) * 100 >= scrollTarget;
     };
 
-    if (config.scroll_threshold && config.scroll_threshold > 0) {
-      const handleScroll = () => {
-        const scrollPercent =
-          (window.scrollY / (document.documentElement.scrollHeight - window.innerHeight)) * 100;
-        if (scrollPercent >= config.scroll_threshold!) {
-          triggerPopup();
-          window.removeEventListener('scroll', handleScroll);
-        }
-      };
-      window.addEventListener('scroll', handleScroll, { passive: true });
-      return () => window.removeEventListener('scroll', handleScroll);
-    } else {
-      delayTimer = setTimeout(triggerPopup, (config.delay_seconds || 5) * 1000);
-      return () => clearTimeout(delayTimer);
-    }
-  }, [ad, recordedImpression]);
+    const show = () => {
+      if (shown || !delayPassed || !scrolledEnough()) return;
+      if (safeGet(window.sessionStorage, SESSION_KEY)) return;
+      shown = true;
+      // Count it as shown immediately so route changes can't show it twice
+      safeSet(window.sessionStorage, SESSION_KEY, ad.campaign_id);
+      const capHours = config.frequency_cap_hours || 24;
+      safeSet(window.localStorage, `cwk_popup_cap_${ad.campaign_id}`, String(Date.now() + capHours * 3600 * 1000));
+      setIsOpen(true);
+      api.recordAdImpression({
+        campaign_id: ad.campaign_id,
+        placement_id: ad.placement_id,
+        page_path: window.location.pathname,
+        device_type: window.innerWidth < 640 ? 'mobile' : window.innerWidth < 1024 ? 'tablet' : 'desktop',
+      });
+      window.removeEventListener('scroll', show);
+    };
+
+    const timer = setTimeout(() => {
+      delayPassed = true;
+      show();
+    }, Math.max(config.delay_seconds || 8, 5) * 1000);
+    window.addEventListener('scroll', show, { passive: true });
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('scroll', show);
+    };
+  }, [ad]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen]);
 
   if (!isOpen || !ad) return null;
-
-  const handleDismiss = () => {
-    setIsOpen(false);
-    if (ad.popup_config?.frequency_cap_hours) {
-      const suppressionMs = ad.popup_config.frequency_cap_hours * 60 * 60 * 1000;
-      localStorage.setItem(`cwk_popup_dismissed_${ad.campaign_id}`, (Date.now() + suppressionMs).toString());
-    }
-  };
+  const close = () => setIsOpen(false);
 
   return (
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={ad.headline || 'Sponsored Announcement'}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in"
+      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-black/50 animate-fade-in"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
     >
-      <div className="relative w-full max-w-lg rounded-2xl overflow-hidden bg-white dark:bg-black border border-slate-200 dark:border-neutral-800 shadow-2xl animate-scale-up">
-        {/* Close Button */}
-        <button
-          onClick={handleDismiss}
-          aria-label="Close advertisement"
-          className="absolute top-3 right-3 z-20 p-1.5 rounded-full bg-black/60 hover:bg-black/80 text-white backdrop-blur-xs transition-colors cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-        </button>
-
-        {/* Ad Creative Image (Clickable with Direct Partner Redirection) */}
-        <a
-          href={ad.click_url}
-          target="_blank"
-          rel="sponsored noopener noreferrer"
-          onClick={handleDismiss}
-          className="relative block aspect-[16/9] w-full bg-slate-100 dark:bg-neutral-900 overflow-hidden group cursor-pointer"
-          title={`Visit ${ad.advertiser_name} website`}
-        >
-          <img
-            src={ad.image_url}
-            alt={ad.alt_text || ad.headline || 'Sponsored announcement'}
-            onError={(e) => handleAdImageError(e, ad.image_url)}
-            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-          />
-          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/15 transition-colors" />
-          <div className="absolute top-3 left-3 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-black/75 text-white backdrop-blur-xs flex items-center gap-1 pointer-events-none">
-            <ShieldCheck className="w-3 h-3 text-blue-400 dark:text-red-400" />
-            <span>{ad.sponsored_label || 'SPONSORED'}</span>
-          </div>
-          <div className="absolute bottom-3 right-3 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-black/75 hover:bg-black/90 text-white backdrop-blur-xs flex items-center gap-1.5 shadow-sm">
-            <span>Visit website</span>
-            <ExternalLink className="w-3 h-3" />
-          </div>
-        </a>
-
-        {/* Content Body */}
-        <div className="p-5 sm:p-6 space-y-4">
-          <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-red-500">
-              {ad.advertiser_name}
-            </span>
-            <a
-              href={ad.click_url}
-              target="_blank"
-              rel="sponsored noopener noreferrer"
-              onClick={handleDismiss}
-              className="block group"
-            >
-              <h3 className="text-base sm:text-xl font-extrabold text-slate-900 dark:text-white mt-1 group-hover:text-blue-600 dark:group-hover:text-red-500 transition-colors">
-                {ad.headline || 'Special Partner Announcement'}
-              </h3>
-            </a>
-            {ad.description && (
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-neutral-300 mt-2 leading-relaxed">
-                {ad.description}
-              </p>
-            )}
-          </div>
-
-          <div className="pt-2 flex items-center justify-end gap-3">
-            <button
-              onClick={handleDismiss}
-              className="px-4 py-2 text-xs font-semibold text-slate-500 hover:text-slate-700 dark:hover:text-neutral-300 cursor-pointer"
-            >
-              Not now
-            </button>
-            <a
-              href={ad.click_url}
-              target="_blank"
-              rel="sponsored noopener noreferrer"
-              onClick={handleDismiss}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 dark:bg-red-600 dark:hover:bg-red-700 text-white text-xs sm:text-sm font-bold shadow-md transition-colors cursor-pointer"
-            >
-              <span>{ad.cta_label || 'Visit Website'}</span>
-              <ExternalLink className="w-4 h-4" />
-            </a>
-          </div>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${ad.sponsored_label || 'Sponsored'}: ${ad.headline || ad.advertiser_name}`}
+        className="relative w-full sm:max-w-md bg-white dark:bg-neutral-950 rounded-t-2xl sm:rounded-2xl shadow-2xl p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] animate-scale-up"
+      >
+        <div className="flex items-center gap-3 mb-3">
+          <AdDisclosure ad={ad} className="flex-1" />
+          <button
+            ref={closeRef}
+            type="button"
+            onClick={close}
+            aria-label="Close ad"
+            className="shrink-0 inline-flex items-center justify-center w-9 h-9 -mr-1 rounded-full text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
+        <SponsoredAdCard ad={ad} layout="feature" onClick={close} />
+        <button
+          type="button"
+          onClick={close}
+          className="mt-3 w-full min-h-[44px] rounded-lg text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-900 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+        >
+          Not now, keep reading
+        </button>
       </div>
     </div>
   );

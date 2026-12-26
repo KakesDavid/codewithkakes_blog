@@ -23,7 +23,7 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ block }) => {
       {/* Code Header bar */}
       <div className="flex items-center justify-between px-4 py-2 bg-slate-800/70 dark:bg-neutral-950 border-b border-slate-800 dark:border-neutral-900 text-xs">
         <div className="flex items-center gap-2 text-slate-300 dark:text-neutral-300">
-          <Terminal className="w-3.5 h-3.5 text-blue-400 dark:text-red-500" />
+          <Terminal className="w-3.5 h-3.5 text-red-400 dark:text-red-500" />
           <span className="font-mono text-[11px] uppercase tracking-wider text-slate-400 dark:text-neutral-400">
             {language}
           </span>

@@ -9,17 +9,21 @@ import { UserEntity } from '../db/schema.js';
 
 /**
  * SECURITY NOTES
- * - There is NO development "auto-admin" fallback any more. Every protected route
- *   needs a real, verified token.
- * - Tokens are accepted only if they are either:
- *     1. A server JWT signed with JWT_SECRET (email/password login), or
- *     2. A Firebase ID token whose signature is verified against Google's public keys,
- *        for this Firebase project, from a verified email listed in ADMIN_EMAILS.
+ * - Admin access = Google sign-in with an allow-listed email (ADMIN_EMAILS, default
+ *   codewithkakes@gmail.com) + a one-time code emailed through Brevo.
+ * - After the code is verified the server issues a short-lived admin session token
+ *   (signed with JWT_SECRET). Only that session token opens /api/admin routes.
+ * - A Google ID token on its own is never enough for admin routes.
  */
+
+export function isJwtSecretConfigured(): boolean {
+  const fromEnv = process.env.JWT_SECRET?.trim();
+  return Boolean(fromEnv && fromEnv !== 'YOUR_SERVER_SIDE_JWT_SECRET' && fromEnv.length >= 32);
+}
 
 function resolveJwtSecret(): string {
   const fromEnv = process.env.JWT_SECRET?.trim();
-  if (fromEnv && fromEnv !== 'YOUR_SERVER_SIDE_JWT_SECRET' && fromEnv.length >= 32) {
+  if (fromEnv && isJwtSecretConfigured()) {
     return fromEnv;
   }
   // No hardcoded fallback: generate a random secret for this process.
@@ -29,7 +33,23 @@ function resolveJwtSecret(): string {
 }
 
 const JWT_SECRET = resolveJwtSecret();
-const JWT_EXPIRES_IN = '7d';
+export const ADMIN_SESSION_HOURS = 12;
+
+export function signServerToken(payload: object, expiresIn: string | number): string {
+  return jwt.sign(payload, JWT_SECRET, { expiresIn: expiresIn as any, algorithm: 'HS256' });
+}
+
+export function verifyServerToken<T = any>(token: string): T | null {
+  try {
+    return jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }) as T;
+  } catch {
+    return null;
+  }
+}
+
+export function otpHash(code: string, email: string): string {
+  return crypto.createHmac('sha256', JWT_SECRET).update(`${email.toLowerCase()}:${code}`).digest('hex');
+}
 
 export function getAdminEmails(): string[] {
   return (process.env.ADMIN_EMAILS || 'codewithkakes@gmail.com')
@@ -61,11 +81,10 @@ export function comparePassword(plain: string, hash: string): boolean {
   return bcrypt.compareSync(plain, hash);
 }
 
-export function generateToken(user: UserEntity): string {
-  return jwt.sign(
-    { id: user.id, email: user.email, role: user.role, name: user.name, typ: 'cwk' },
-    JWT_SECRET,
-    { expiresIn: JWT_EXPIRES_IN, algorithm: 'HS256' }
+export function generateAdminSession(user: { id: string; email: string; name?: string; avatar?: string }): string {
+  return signServerToken(
+    { typ: 'cwk-admin', mfa: true, id: user.id, email: user.email, name: user.name || 'Admin', avatar: user.avatar },
+    `${ADMIN_SESSION_HOURS}h`
   );
 }
 
@@ -84,7 +103,7 @@ async function getGoogleCerts(): Promise<Record<string, string>> {
   return certs;
 }
 
-async function verifyFirebaseIdToken(token: string): Promise<any | null> {
+export async function verifyFirebaseIdToken(token: string): Promise<any | null> {
   const projectId = getFirebaseProjectId();
   if (!projectId) return null;
   const decodedHeader = jwt.decode(token, { complete: true }) as any;
@@ -104,50 +123,44 @@ async function verifyFirebaseIdToken(token: string): Promise<any | null> {
   }
 }
 
-export async function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+/** Verifies a Google (Firebase) ID token AND that it belongs to an allow-listed admin email. */
+export async function verifyFirebaseAdmin(token: string): Promise<{ uid: string; email: string; name?: string; picture?: string } | null> {
+  if (!token) return null;
+  const fb = await verifyFirebaseIdToken(token);
+  const email = String(fb?.email || '').toLowerCase();
+  if (!fb || fb.email_verified !== true || !getAdminEmails().includes(email)) return null;
+  const provider = fb.firebase?.sign_in_provider;
+  if (provider && provider !== 'google.com') return null; // Google sign-in only
+  return { uid: fb.sub || fb.user_id, email, name: fb.name, picture: fb.picture };
+}
+
+export function bearerToken(req: Request): string {
   const authHeader = req.headers.authorization;
   const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  return token && token !== 'null' && token !== 'undefined' ? token : '';
+}
 
-  if (!token || token === 'null' || token === 'undefined') {
+export async function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  const token = bearerToken(req);
+  if (!token) {
     return res.status(401).json({ success: false, error: 'Authentication required. Please log in.' });
   }
 
-  try {
-    // 1. Server-issued JWT (email/password login)
-    try {
-      const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }) as { id: string };
-      const user = relationalDb.findUserById(decoded.id);
-      if (!user) {
-        return res.status(401).json({ success: false, error: 'Account no longer exists.' });
-      }
-      const { password_hash, ...safeUser } = user;
-      req.user = safeUser;
-      return next();
-    } catch {
-      // not a server JWT; try Firebase below
-    }
-
-    // 2. Firebase ID token (Google sign-in) - signature verified, admin email allow-list
-    const fb = await verifyFirebaseIdToken(token);
-    const email = String(fb?.email || '').toLowerCase();
-    if (fb && fb.email_verified === true && getAdminEmails().includes(email)) {
-      req.user = {
-        id: fb.sub || fb.user_id,
-        email,
-        name: fb.name || 'Admin',
-        role: 'admin',
-        avatar: fb.picture || '/kakes_david.jpeg',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
-      return next();
-    }
-
-    return res.status(401).json({ success: false, error: 'Invalid or expired authentication token.' });
-  } catch (err) {
-    console.error('[auth] verification error:', err);
-    return res.status(401).json({ success: false, error: 'Could not verify your session. Please log in again.' });
+  const session = verifyServerToken<any>(token);
+  if (session && session.typ === 'cwk-admin' && session.mfa === true && getAdminEmails().includes(String(session.email).toLowerCase())) {
+    req.user = {
+      id: session.id,
+      email: session.email,
+      name: session.name || 'Admin',
+      role: 'admin',
+      avatar: session.avatar || '/kakes_david.jpeg',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    return next();
   }
+
+  return res.status(401).json({ success: false, error: 'Your admin session has expired. Please sign in again.', code: 'session_expired' });
 }
 
 /** Returns true when the request carries a valid admin/author token (used for draft previews). */

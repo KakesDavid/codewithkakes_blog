@@ -12,22 +12,49 @@ import { ListBlock } from './ListBlock';
 interface ArticleBlocksRendererProps {
   content?: string;
   blocks?: ContentBlock[];
+  /** Used to drop a repeated title / excerpt at the start of the body */
+  title?: string;
+  excerpt?: string;
 }
 
-export const ArticleBlocksRenderer: React.FC<ArticleBlocksRendererProps> = ({ content = '', blocks }) => {
+const norm = (s?: string) =>
+  (s || '')
+    .replace(/[*_`#>"“”'’]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+
+export const ArticleBlocksRenderer: React.FC<ArticleBlocksRendererProps> = ({ content = '', blocks, title, excerpt }) => {
   const resolvedBlocks = useMemo(() => {
     if (blocks && Array.isArray(blocks) && blocks.length > 0) {
-      return blocks;
+      return stripRepeats(blocks);
     }
-    return parseContentToBlocks(content);
-  }, [content, blocks]);
+    return stripRepeats(parseContentToBlocks(content));
+
+    function stripRepeats(list: ContentBlock[]): ContentBlock[] {
+      const t = norm(title);
+      const e = norm(excerpt);
+      const out = [...list];
+      // Only look at the first few blocks: that's where the title/excerpt get pasted again
+      for (let i = 0; i < Math.min(3, out.length); ) {
+        const b: any = out[i];
+        const text = norm(b?.text);
+        if ((b?.type === 'heading' || b?.type === 'paragraph') && text && (text === t || text === e)) {
+          out.splice(i, 1);
+        } else {
+          i += 1;
+        }
+      }
+      return out;
+    }
+  }, [content, blocks, title, excerpt]);
 
   if (!resolvedBlocks || resolvedBlocks.length === 0) {
     return null;
   }
 
   return (
-    <div className="article-content-flow space-y-1 text-slate-700 dark:text-neutral-300 text-sm sm:text-base leading-relaxed break-words max-w-full overflow-hidden">
+    <div className="article-content-flow text-slate-800 dark:text-neutral-300 text-[17px] sm:text-[18px] leading-[1.75] break-words max-w-[72ch] overflow-hidden [&>*:first-child]:mt-0">
       {resolvedBlocks.map((block, idx) => {
         const key = block.id ? `${block.id}-${idx}` : `blk-${block.type}-${idx}`;
         switch (block.type) {

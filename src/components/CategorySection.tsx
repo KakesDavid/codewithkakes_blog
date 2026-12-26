@@ -18,19 +18,19 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
   const getIcon = (slug: string) => {
     switch (slug?.toLowerCase()) {
       case 'ai':
-        return <Brain className="w-6 h-6 text-blue-600 dark:text-red-500 stroke-[2.2]" />;
+        return <Brain className="w-6 h-6 text-red-600 dark:text-red-500 stroke-[2.2]" />;
       case 'developer-tools':
       case 'devtools':
-        return <Code2 className="w-6 h-6 text-blue-600 dark:text-red-500 stroke-[2.2]" />;
+        return <Code2 className="w-6 h-6 text-red-600 dark:text-red-500 stroke-[2.2]" />;
       case 'cybersecurity':
       case 'security':
-        return <Shield className="w-6 h-6 text-blue-600 dark:text-red-500 stroke-[2.2]" />;
+        return <Shield className="w-6 h-6 text-red-600 dark:text-red-500 stroke-[2.2]" />;
       case 'tutorials':
       case 'tutorial':
-        return <Terminal className="w-6 h-6 text-blue-600 dark:text-red-500 stroke-[2.2]" />;
+        return <Terminal className="w-6 h-6 text-red-600 dark:text-red-500 stroke-[2.2]" />;
       case 'resources':
       default:
-        return <Folder className="w-6 h-6 text-blue-600 dark:text-red-500 stroke-[2.2]" />;
+        return <Folder className="w-6 h-6 text-red-600 dark:text-red-500 stroke-[2.2]" />;
     }
   };
 

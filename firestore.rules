@@ -19,12 +19,15 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // Only the owner's verified Google account is an admin.
-    // (Previously ANY verified @gmail.com account counted as admin.)
+    // Only the owner's verified Google account, AFTER entering the emailed one-time code,
+    // is an admin. The server sets `cwk_admin_until` (unix seconds) when the code is verified;
+    // it expires after 12 hours or on logout.
     function isAdmin() {
       return isSignedIn() &&
         request.auth.token.email_verified == true &&
-        request.auth.token.email == 'codewithkakes@gmail.com';
+        request.auth.token.email == 'codewithkakes@gmail.com' &&
+        request.auth.token.firebase.sign_in_provider == 'google.com' &&
+        request.auth.token.get('cwk_admin_until', 0) > request.time.toMillis() / 1000;
     }
 
     function isValidId(id) {
@@ -109,6 +112,15 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create, update: if isAdmin() && request.auth.uid == adminId;
       allow delete: if isAdmin();
+    }
+
+    // Server-only collections (ads, ad stats). Browsers can never read or write these;
+    // the server uses the Admin SDK, which bypasses rules.
+    match /cwk_server/{docId} {
+      allow read, write: if false;
+    }
+    match /cwk_ad_events/{docId} {
+      allow read, write: if false;
     }
 
     // Page Views collection - First-party anonymous analytics

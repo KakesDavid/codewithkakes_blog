@@ -11,6 +11,8 @@ interface ArticleDetailViewProps {
   relatedArticles: Article[];
 }
 
+const norm = (s?: string) => (s || '').replace(/["“”'’*_]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
 export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({
   article,
   onNavigate,
@@ -94,17 +96,23 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({
           {article.category.name}
         </button>
 
-        <h1 className="text-xl sm:text-3xl lg:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-snug sm:leading-tight">
+        <h1 className="text-[28px] sm:text-4xl lg:text-[44px] font-extrabold text-slate-900 dark:text-white tracking-tight leading-[1.15] text-balance">
           {article.title}
         </h1>
 
+        {article.excerpt && norm(article.excerpt) !== norm(article.title) && (
+          <p className="text-lg sm:text-xl text-slate-600 dark:text-neutral-400 leading-relaxed max-w-[65ch]">
+            {article.excerpt}
+          </p>
+        )}
+
         {/* Author & Meta Row */}
-        <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs text-slate-500 dark:text-neutral-400 pt-3 border-t border-slate-100 dark:border-neutral-900">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:gap-x-4 text-sm text-slate-500 dark:text-neutral-400 pt-4 border-t border-slate-100 dark:border-neutral-900">
           <div className="flex items-center gap-2.5">
             <img
               src={article.author?.avatar && !article.author.avatar.includes('unsplash') ? article.author.avatar : '/kakes_david.jpeg'}
               alt={article.author?.name || 'Kakes David'}
-              className="w-7 h-7 rounded-full object-cover ring-1 ring-slate-200 dark:ring-neutral-800"
+              className="w-9 h-9 rounded-full object-cover ring-1 ring-slate-200 dark:ring-neutral-800"
               onError={(e) => {
                 (e.target as HTMLImageElement).src = '/kakes_david.jpeg';
               }}
@@ -113,7 +121,7 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({
               <span className="font-semibold text-slate-900 dark:text-neutral-100 block">
                 {article.author.name}
               </span>
-              <span className="text-[10px] text-slate-400 block">{article.author.role}</span>
+              <span className="text-xs text-slate-500 dark:text-neutral-500 block">{article.author.role}</span>
             </div>
           </div>
 
@@ -153,20 +161,18 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({
           src={article.featured_image}
           alt={article.title}
           referrerPolicy="no-referrer"
+          width={1200}
+          height={675}
+          fetchPriority="high"
+          decoding="async"
           className="w-full h-full object-cover"
         />
       </div>
 
-      {/* Lead Excerpt */}
-      {article.excerpt && (
-        <p className="text-sm sm:text-lg font-medium text-slate-700 dark:text-neutral-200 leading-relaxed border-l-3 border-red-600 pl-3.5 sm:pl-4 py-1 italic">
-          "{article.excerpt}"
-        </p>
-      )}
 
       {/* Rich Content Blocks & Structured Article Content */}
       <div className="py-2">
-        <MarkdownRenderer content={article.content} blocks={article.blocks} />
+        <MarkdownRenderer content={article.content} blocks={article.blocks} title={article.title} excerpt={article.excerpt} />
       </div>
 
       {/* Article End of Content Advertisement */}

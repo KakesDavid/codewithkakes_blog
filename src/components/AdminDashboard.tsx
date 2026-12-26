@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { NewsletterBrevo } from './admin/NewsletterBrevo';
 import {
   LayoutDashboard,
   FileText,
@@ -1400,13 +1401,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {/* --- SECTION 7: NEWSLETTER SUBSCRIBERS --- */}
       {activeSection === 'newsletter' && (
+        <>
+        <NewsletterBrevo token={token} adminEmail={currentUser.email} articles={allArticles} />
         <div className="bg-white dark:bg-black border border-slate-200 dark:border-neutral-900 rounded-xl p-5 shadow-xs">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Newsletter Subscribers
               </h3>
-              <p className="text-xs text-slate-500">Collected from public subscription cards and modals.</p>
+              <p className="text-xs text-slate-500">People who signed up on the blog (a backup copy; your full list lives in Brevo).</p>
             </div>
             <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 dark:bg-red-950/60 dark:text-red-300">
               {subscribers.length} total
@@ -1468,6 +1471,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           )}
         </div>
+        </>
       )}
 
       {/* --- SECTION 8: ADS & CAMPAIGNS (Requirement: Professional Ads Dashboard & Placements) --- */}

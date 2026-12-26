@@ -65,14 +65,14 @@ export const SubscribeModal: React.FC<SubscribeModalProps> = ({ isOpen, onClose 
                 setName('');
                 onClose();
               }}
-              className="mt-6 w-full py-2.5 bg-blue-600 dark:bg-red-600 hover:bg-blue-700 dark:hover:bg-red-700 text-white font-semibold text-xs rounded-lg transition-colors cursor-pointer"
+              className="mt-6 w-full py-2.5 bg-red-600 dark:bg-red-600 hover:bg-red-700 dark:hover:bg-red-700 text-white font-semibold text-xs rounded-lg transition-colors cursor-pointer"
             >
               Back to Blog
             </button>
           </div>
         ) : (
           <div>
-            <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-red-950/50 text-blue-600 dark:text-red-500 flex items-center justify-center mb-3">
+            <div className="w-10 h-10 rounded-xl bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-500 flex items-center justify-center mb-3">
               <Send className="w-5 h-5 -rotate-12" />
             </div>
 
@@ -94,7 +94,7 @@ export const SubscribeModal: React.FC<SubscribeModalProps> = ({ isOpen, onClose 
                   placeholder="e.g. Alex"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-xs rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-red-500/20 focus:border-blue-500 dark:focus:border-red-600"
+                  className="w-full px-3.5 py-2.5 text-xs rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-red-500/20 dark:focus:ring-red-500/20 focus:border-red-500 dark:focus:border-red-600"
                 />
               </div>
 
@@ -110,7 +110,7 @@ export const SubscribeModal: React.FC<SubscribeModalProps> = ({ isOpen, onClose 
                     setEmail(e.target.value);
                     if (error) setError('');
                   }}
-                  className="w-full px-3.5 py-2.5 text-xs rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-red-500/20 focus:border-blue-500 dark:focus:border-red-600"
+                  className="w-full px-3.5 py-2.5 text-xs rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-red-500/20 dark:focus:ring-red-500/20 focus:border-red-500 dark:focus:border-red-600"
                 />
                 {error && <p className="text-[11px] text-rose-500 mt-1">{error}</p>}
               </div>
@@ -123,7 +123,7 @@ export const SubscribeModal: React.FC<SubscribeModalProps> = ({ isOpen, onClose 
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 dark:bg-red-600 dark:hover:bg-red-700 text-white font-semibold text-xs sm:text-sm rounded-lg transition-colors shadow-sm cursor-pointer disabled:opacity-70"
+                className="w-full py-2.5 bg-red-600 hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-700 text-white font-semibold text-xs sm:text-sm rounded-lg transition-colors shadow-sm cursor-pointer disabled:opacity-70"
               >
                 {loading ? 'Subscribing...' : 'Get Free Weekly Dispatch'}
               </button>

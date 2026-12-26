@@ -9,6 +9,24 @@ import {
   AdsSystemSettings,
   AdsDashboardMetrics,
 } from '../types/ads';
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status = 500) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export interface BrevoOverview {
+  connected: boolean;
+  canSend: boolean;
+  senderEmail: string | null;
+  listId: number | null;
+  list: { id: number; name: string; subscribers: number; blacklisted: number } | null;
+  campaigns: Array<{ id: number; name: string; subject: string; status: string; sentDate?: string; createdAt?: string; stats?: { delivered: number; opens: number; clicks: number } }>;
+  error?: string;
+}
 import {
   getArticlesFromFirestore,
   getArticleBySlugFromFirestore,
@@ -21,7 +39,6 @@ import {
   subscribeNewsletterToFirestore,
   getSubscribersFromFirestore,
   signInWithGoogle,
-  signInWithEmail,
   signOutAdmin,
   seedFirestoreIfEmpty,
   INITIAL_CATEGORIES,
@@ -213,12 +230,51 @@ export const api = {
     name?: string,
     role?: string
   ): Promise<{ success: boolean; message: string; error?: string }> {
+    // Backup copy in Firestore (never blocks the sign-up)
+    subscribeNewsletterToFirestore(email, name, role).catch(() => undefined);
     try {
-      await subscribeNewsletterToFirestore(email, name, role);
-      return { success: true, message: 'Thank you for subscribing to CodeWithKakes!' };
-    } catch (err: any) {
-      return { success: false, message: 'Subscription failed', error: err.message };
+      const res = await fetch('/api/newsletter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, name, role }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        return { success: false, message: 'Subscription failed', error: json.error || 'Please try again in a minute.' };
+      }
+      return { success: true, message: json.message || "You're subscribed. Welcome to CodeWithKakes!" };
+    } catch {
+      return { success: false, message: 'Subscription failed', error: 'Network error. Check your connection and try again.' };
     }
+  },
+
+  async getBrevoOverview(token: string): Promise<BrevoOverview> {
+    const res = await fetch('/api/newsletter/brevo/overview', { headers: { Authorization: `Bearer ${token}` } });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success) throw new ApiError(json.error || 'Could not load Brevo details.', res.status);
+    return json.data;
+  },
+
+  async sendBrevoNewsletter(
+    payload: {
+      subject: string;
+      previewText?: string;
+      body: string;
+      articles?: Array<{ slug: string; title: string; excerpt?: string; image?: string }>;
+      mode: 'test' | 'send';
+      testEmail?: string;
+      confirm?: 'SEND';
+    },
+    token: string
+  ): Promise<string> {
+    const res = await fetch('/api/newsletter/brevo/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success) throw new ApiError(json.error || 'Brevo could not send this newsletter.', res.status);
+    return json.message;
   },
 
   async getSubscribers(_token: string): Promise<NewsletterSubscriber[]> {
@@ -266,52 +322,71 @@ export const api = {
     }
   },
 
-  // --- AUTHENTICATION ---
-  async login(
-    email: string,
-    password?: string
-  ): Promise<{ token: string; user: User }> {
-    const { user, firebaseUser } = await signInWithEmail(email, password);
-    const token = await firebaseUser.getIdToken();
-    return { token, user };
-  },
-
-  async loginWithGoogle(): Promise<{ token: string; user: User }> {
+  // --- AUTHENTICATION (Google sign-in + one-time code by email) ---
+  /** Step 1: Google sign-in (only the allowed admin email gets through). */
+  async startGoogleSignIn(): Promise<{ idToken: string; user: User }> {
     const { user, firebaseUser } = await signInWithGoogle();
-    const token = await firebaseUser.getIdToken();
-    return { token, user };
+    const idToken = await firebaseUser.getIdToken(true);
+    return { idToken, user };
   },
 
-  async logout(): Promise<void> {
-    await signOutAdmin();
+  /** Step 2: email a one-time code through Brevo. */
+  async requestAdminOtp(): Promise<{ ticket: string; sentTo: string; expiresInMinutes: number }> {
+    const cur = auth.currentUser;
+    if (!cur) throw new ApiError('Sign in with Google first.', 401);
+    const idToken = await cur.getIdToken();
+    const res = await fetch('/api/auth/otp/request', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success) throw new ApiError(json.error || 'Could not send the sign-in code.', res.status);
+    return json.data;
+  },
+
+  /** Step 3: verify the code; returns the admin session token used for dashboard requests. */
+  async verifyAdminOtp(ticket: string, code: string): Promise<{ token: string; user: User; expiresAt: string }> {
+    const cur = auth.currentUser;
+    if (!cur) throw new ApiError('Sign in with Google first.', 401);
+    const idToken = await cur.getIdToken();
+    const res = await fetch('/api/auth/otp/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+      body: JSON.stringify({ ticket, code }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success) throw new ApiError(json.error || 'That code could not be verified.', res.status);
+    // Pick up the "OTP verified" marker for Firestore rules
+    await cur.getIdToken(true).catch(() => undefined);
+    const u = json.data.user;
+    const user: User = {
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      role: 'admin',
+      avatar: u.avatar || '/kakes_david.jpeg',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    return { token: json.data.token, user, expiresAt: json.data.expiresAt };
+  },
+
+  async logout(token?: string | null): Promise<void> {
+    if (token) {
+      await fetch('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined);
+    }
+    await signOutAdmin().catch(() => undefined);
     if (typeof window !== 'undefined') {
       localStorage.removeItem('cwk_admin_token');
       localStorage.removeItem('cwk_admin_user');
     }
   },
 
-  async getMe(_token: string): Promise<User> {
-    const cur = auth.currentUser;
-    if (cur) {
-      return {
-        id: cur.uid,
-        name: cur.displayName || 'Admin Kakes',
-        email: cur.email || 'codewithkakes@gmail.com',
-        role: 'admin',
-        avatar: cur.photoURL || '/kakes_david.jpeg',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
-    }
-    return {
-      id: 'usr-kakes-01',
-      name: 'Kakes David',
-      email: 'codewithkakes@gmail.com',
-      role: 'admin',
-      avatar: '/kakes_david.jpeg',
-      created_at: '2026-01-01T00:00:00.000Z',
-      updated_at: '2026-01-01T00:00:00.000Z',
-    };
+  async getMe(token: string): Promise<User> {
+    const res = await fetch('/api/auth/me', { headers: { Authorization: `Bearer ${token}` } });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success) throw new ApiError(json.error || 'Session expired', res.status);
+    return json.data as User;
   },
 
   // --- AI CONTENT STUDIO (Stage 1 Research & Stage 2 Article Generation) ---

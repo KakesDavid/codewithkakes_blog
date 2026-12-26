@@ -116,7 +116,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             <button
               onClick={onOpenSubscribe}
-              className="hidden sm:inline-block text-slate-600 hover:text-blue-600 dark:text-neutral-400 dark:hover:text-red-400 font-medium transition-colors cursor-pointer"
+              className="hidden sm:inline-block text-slate-600 hover:text-red-600 dark:text-neutral-400 dark:hover:text-red-400 font-medium transition-colors cursor-pointer"
             >
               Subscribe to Newsletter
             </button>
@@ -167,13 +167,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={() => onNavigate('/')}
                 className={`relative py-1 text-sm font-semibold transition-colors cursor-pointer ${
                   isHomeActive
-                    ? 'text-blue-600 dark:text-red-500 font-bold'
-                    : 'text-slate-700 hover:text-blue-600 dark:text-neutral-300 dark:hover:text-red-400'
+                    ? 'text-red-600 dark:text-red-500 font-bold'
+                    : 'text-slate-700 hover:text-red-600 dark:text-neutral-300 dark:hover:text-red-400'
                 }`}
               >
                 Home
                 {isHomeActive && (
-                  <span className="absolute bottom-[-10px] left-0 right-0 h-[2.5px] bg-blue-600 dark:bg-red-600 rounded-full" />
+                  <span className="absolute bottom-[-10px] left-0 right-0 h-[2.5px] bg-red-600 dark:bg-red-600 rounded-full" />
                 )}
               </button>
 
@@ -185,13 +185,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                     onClick={() => onNavigate(`/category/${cat.slug}`)}
                     className={`relative py-1 text-sm font-semibold transition-colors cursor-pointer ${
                       isActive
-                        ? 'text-blue-600 dark:text-red-500 font-bold'
-                        : 'text-slate-700 hover:text-blue-600 dark:text-neutral-300 dark:hover:text-red-400'
+                        ? 'text-red-600 dark:text-red-500 font-bold'
+                        : 'text-slate-700 hover:text-red-600 dark:text-neutral-300 dark:hover:text-red-400'
                     }`}
                   >
                     {cat.name}
                     {isActive && (
-                      <span className="absolute bottom-[-10px] left-0 right-0 h-[2.5px] bg-blue-600 dark:bg-red-600 rounded-full" />
+                      <span className="absolute bottom-[-10px] left-0 right-0 h-[2.5px] bg-red-600 dark:bg-red-600 rounded-full" />
                     )}
                   </button>
                 );
@@ -210,7 +210,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     onChange={(e) => onSearchChange(e.target.value)}
                     onFocus={() => setSearchFocused(true)}
                     onBlur={() => setTimeout(() => setSearchFocused(false), 200)}
-                    className="pl-9 pr-8 py-1.5 text-xs sm:text-sm bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-md w-40 sm:w-52 md:w-60 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:focus:ring-red-600 focus:border-blue-500 dark:focus:border-red-600 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-neutral-500 transition-all"
+                    className="pl-9 pr-8 py-1.5 text-xs sm:text-sm bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-md w-40 sm:w-52 md:w-60 focus:outline-none focus:ring-1 focus:ring-red-500 dark:focus:ring-red-600 focus:border-red-500 dark:focus:border-red-600 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-neutral-500 transition-all"
                   />
                   {searchQuery && (
                     <button
@@ -229,7 +229,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       <span>Matching Articles ({searchResults.length})</span>
                       <button
                         type="submit"
-                        className="text-blue-600 dark:text-red-400 hover:underline normal-case text-[11px]"
+                        className="text-red-600 dark:text-red-400 hover:underline normal-case text-[11px]"
                       >
                         View all results →
                       </button>
@@ -251,14 +251,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                             className="w-full text-left p-2 hover:bg-slate-50 dark:hover:bg-neutral-800 rounded transition-colors group flex items-start gap-2 cursor-pointer"
                           >
                             <div className="flex-1">
-                              <span className="text-[10px] font-semibold text-blue-600 dark:text-red-500 uppercase block">
+                              <span className="text-[10px] font-semibold text-red-600 dark:text-red-500 uppercase block">
                                 {article.category.name}
                               </span>
-                              <span className="text-xs font-semibold text-slate-800 dark:text-neutral-200 group-hover:text-blue-600 dark:group-hover:text-red-400 line-clamp-1">
+                              <span className="text-xs font-semibold text-slate-800 dark:text-neutral-200 group-hover:text-red-600 dark:group-hover:text-red-400 line-clamp-1">
                                 {article.title}
                               </span>
                             </div>
-                            <ArrowRight className="w-3.5 h-3.5 text-slate-400 dark:text-neutral-500 group-hover:text-blue-600 dark:group-hover:text-red-400 shrink-0 mt-1" />
+                            <ArrowRight className="w-3.5 h-3.5 text-slate-400 dark:text-neutral-500 group-hover:text-red-600 dark:group-hover:text-red-400 shrink-0 mt-1" />
                           </button>
                         ))}
                       </div>
@@ -291,7 +291,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
               <button
                 onClick={onOpenSubscribe}
-                className="hidden sm:inline-flex items-center justify-center bg-blue-600 hover:bg-blue-700 active:bg-blue-800 dark:bg-red-600 dark:hover:bg-red-700 text-white font-semibold text-xs sm:text-sm px-4 sm:px-5 py-2 rounded-md transition-colors shadow-sm cursor-pointer"
+                className="hidden sm:inline-flex items-center justify-center bg-red-600 hover:bg-red-700 active:bg-red-800 dark:bg-red-600 dark:hover:bg-red-700 text-white font-semibold text-xs sm:text-sm px-4 sm:px-5 py-2 rounded-md transition-colors shadow-sm cursor-pointer"
               >
                 Subscribe
               </button>
@@ -317,7 +317,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   placeholder="Search articles..."
                   value={searchQuery}
                   onChange={(e) => onSearchChange(e.target.value)}
-                  className="w-full pl-9 pr-8 py-2 text-xs bg-slate-50 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:focus:ring-red-600"
+                  className="w-full pl-9 pr-8 py-2 text-xs bg-slate-50 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-red-500 dark:focus:ring-red-600"
                 />
                 {searchQuery && (
                   <button
@@ -335,7 +335,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   setMobileSearchOpen(false);
                   onSearchChange('');
                 }}
-                className="px-2 py-1 text-xs font-semibold text-slate-600 dark:text-neutral-300 hover:text-blue-600 dark:hover:text-red-400 cursor-pointer shrink-0"
+                className="px-2 py-1 text-xs font-semibold text-slate-600 dark:text-neutral-300 hover:text-red-600 dark:hover:text-red-400 cursor-pointer shrink-0"
               >
                 Cancel
               </button>
@@ -350,7 +350,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         handleSearchSubmit(e);
                         setMobileSearchOpen(false);
                       }}
-                      className="text-blue-600 dark:text-red-400 hover:underline normal-case text-[11px]"
+                      className="text-red-600 dark:text-red-400 hover:underline normal-case text-[11px]"
                     >
                       View all results →
                     </button>
@@ -373,7 +373,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           className="w-full text-left p-2.5 hover:bg-slate-50 dark:hover:bg-neutral-800 rounded transition-colors flex items-start gap-2 cursor-pointer"
                         >
                           <div className="flex-1">
-                            <span className="text-[10px] font-semibold text-blue-600 dark:text-red-500 uppercase block">
+                            <span className="text-[10px] font-semibold text-red-600 dark:text-red-500 uppercase block">
                               {article.category.name}
                             </span>
                             <span className="text-xs font-semibold text-slate-800 dark:text-neutral-200 line-clamp-1">
@@ -399,12 +399,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                 }}
                 className={`w-full text-left px-3 py-2 rounded-md text-sm font-semibold transition-colors flex items-center justify-between cursor-pointer ${
                   isHomeActive
-                    ? 'bg-blue-50 text-blue-600 dark:bg-red-950/40 dark:text-red-400'
+                    ? 'bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400'
                     : 'text-slate-700 dark:text-neutral-300 hover:bg-slate-50 dark:hover:bg-neutral-900'
                 }`}
               >
                 <span>Home</span>
-                {isHomeActive && <span className="w-1.5 h-1.5 bg-blue-600 dark:bg-red-500 rounded-full" />}
+                {isHomeActive && <span className="w-1.5 h-1.5 bg-red-600 dark:bg-red-500 rounded-full" />}
               </button>
 
               {categories.map((cat) => {
@@ -418,12 +418,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                     }}
                     className={`w-full text-left px-3 py-2 rounded-md text-sm font-semibold transition-colors flex items-center justify-between cursor-pointer ${
                       isActive
-                        ? 'bg-blue-50 text-blue-600 dark:bg-red-950/40 dark:text-red-400'
+                        ? 'bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400'
                         : 'text-slate-700 dark:text-neutral-300 hover:bg-slate-50 dark:hover:bg-neutral-900'
                     }`}
                   >
                     <span>{cat.name}</span>
-                    {isActive && <span className="w-1.5 h-1.5 bg-blue-600 dark:bg-red-500 rounded-full" />}
+                    {isActive && <span className="w-1.5 h-1.5 bg-red-600 dark:bg-red-500 rounded-full" />}
                   </button>
                 );
               })}
@@ -436,7 +436,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   {isDark ? <Sun className="w-4 h-4 text-red-500" /> : <Moon className="w-4 h-4 text-slate-500" />}
                   <span>Theme</span>
                 </span>
-                <span className="text-xs text-blue-600 dark:text-red-400 font-medium">
+                <span className="text-xs text-red-600 dark:text-red-400 font-medium">
                   {isDark ? 'Light Mode' : 'Dark Mode'}
                 </span>
               </button>
@@ -447,7 +447,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     onOpenSubscribe();
                     setMobileMenuOpen(false);
                   }}
-                  className="w-full bg-blue-600 hover:bg-blue-700 dark:bg-red-600 dark:hover:bg-red-700 text-white font-semibold text-sm py-2 rounded-md transition-colors text-center cursor-pointer"
+                  className="w-full bg-red-600 hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-700 text-white font-semibold text-sm py-2 rounded-md transition-colors text-center cursor-pointer"
                 >
                   Subscribe to Newsletter
                 </button>

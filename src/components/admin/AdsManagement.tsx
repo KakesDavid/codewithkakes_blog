@@ -40,6 +40,7 @@ import {
   AdFormat,
   PlacementId,
   CarouselItem,
+  AdKind,
 } from '../../types/ads';
 import { Category } from '../../types/blog';
 import { TableSkeleton } from '../common/Skeletons';
@@ -53,6 +54,14 @@ interface AdsManagementProps {
 }
 
 type TabKey = 'overview' | 'campaigns' | 'advertisers' | 'create-campaign' | 'analytics' | 'assets' | 'settings';
+
+/** ISO -> value for <input type="datetime-local"> in the admin's own time zone */
+function toLocalInput(iso: string): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 export const AdsManagement: React.FC<AdsManagementProps> = ({ token, categories }) => {
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
@@ -83,6 +92,7 @@ export const AdsManagement: React.FC<AdsManagementProps> = ({ token, categories 
   // Form State: Campaign
   const [formCampName, setFormCampName] = useState('');
   const [formAdvertiserId, setFormAdvertiserId] = useState('');
+  const [formAdKind, setFormAdKind] = useState<AdKind>('sponsor');
   const [formFormat, setFormFormat] = useState<AdFormat>('banner');
   const [formPlacement, setFormPlacement] = useState<PlacementId>('homepage_top_banner');
   const [formStartAt, setFormStartAt] = useState('');
@@ -202,11 +212,12 @@ export const AdsManagement: React.FC<AdsManagementProps> = ({ token, categories 
   const handleOpenEdit = (camp: AdCampaign) => {
     setEditingCampaignId(camp.id);
     setFormCampName(camp.name);
-    setFormAdvertiserId(camp.advertiser_id);
+    setFormAdvertiserId(camp.advertiser_id || '');
+    setFormAdKind(camp.ad_kind || (camp.advertiser_id ? 'sponsor' : 'own'));
     setFormFormat(camp.ad_format);
     setFormPlacement(camp.placement_id);
-    setFormStartAt(camp.start_at.slice(0, 16));
-    setFormEndAt(camp.end_at.slice(0, 16));
+    setFormStartAt(toLocalInput(camp.start_at));
+    setFormEndAt(toLocalInput(camp.end_at));
     setFormStatus(camp.status);
     setFormDestUrl(camp.destination_url);
     setFormImageUrl(camp.image_url);
@@ -231,12 +242,13 @@ export const AdsManagement: React.FC<AdsManagementProps> = ({ token, categories 
     setEditingCampaignId(null);
     setFormCampName('');
     setFormAdvertiserId(advertisers[0]?.id || '');
+    setFormAdKind('sponsor');
     setFormFormat('banner');
     setFormPlacement('homepage_top_banner');
     const now = new Date();
     const in30Days = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-    setFormStartAt(now.toISOString().slice(0, 16));
-    setFormEndAt(in30Days.toISOString().slice(0, 16));
+    setFormStartAt(toLocalInput(now.toISOString()));
+    setFormEndAt(toLocalInput(in30Days.toISOString()));
     setFormStatus('draft');
     setFormDestUrl('');
     setFormImageUrl('');
@@ -289,6 +301,11 @@ export const AdsManagement: React.FC<AdsManagementProps> = ({ token, categories 
       return;
     }
 
+    if (formAdKind === 'sponsor' && !formAdvertiserId) {
+      setFeedback({ type: 'error', message: 'Pick the advertiser who paid for this ad, or add a new one.' });
+      return;
+    }
+
     const startIso = new Date(formStartAt).toISOString();
     const endIso = new Date(formEndAt).toISOString();
 
@@ -302,7 +319,8 @@ export const AdsManagement: React.FC<AdsManagementProps> = ({ token, categories 
 
     const payload = {
       name: formCampName.trim(),
-      advertiser_id: formAdvertiserId,
+      advertiser_id: formAdKind === 'sponsor' ? formAdvertiserId : '',
+      ad_kind: formAdKind,
       ad_format: formFormat,
       placement_id: formPlacement,
       start_at: startIso,
@@ -317,7 +335,7 @@ export const AdsManagement: React.FC<AdsManagementProps> = ({ token, categories 
       description: formDescription.trim() || undefined,
       cta_label: formCtaLabel.trim() || 'Learn More',
       alt_text: formAltText.trim() || undefined,
-      sponsored_label: formSponsoredLabel.trim() || 'Sponsored',
+      sponsored_label: formAdKind === 'affiliate' ? 'Affiliate' : formAdKind === 'own' ? 'From CodeWithKakes' : 'Sponsored',
       agreed_price: formPrice !== '' ? Number(formPrice) : undefined,
       currency: 'USD',
       payment_status: formPaymentStatus,
@@ -801,6 +819,7 @@ export const AdsManagement: React.FC<AdsManagementProps> = ({ token, categories 
                 <option value="article_end_content">Article End Content</option>
                 <option value="category_top_banner">Category Banner</option>
                 <option value="global_popup">Global Popup Modal</option>
+                <option value="sticky_anchor">Sticky Bottom Bar</option>
               </select>
             </div>
           </div>
@@ -1147,11 +1166,37 @@ export const AdsManagement: React.FC<AdsManagementProps> = ({ token, categories 
                   />
                 </div>
 
+                <fieldset>
+                  <legend className="text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-2">What are you promoting? *</legend>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {([
+                      { id: 'sponsor', title: 'Paid sponsor', hint: 'Someone paid you to show their product. Labelled “Sponsored”.' },
+                      { id: 'affiliate', title: 'Affiliate link', hint: 'You earn a commission on sales. Labelled “Affiliate”.' },
+                      { id: 'own', title: 'My own product', hint: 'Your course, service or post. Labelled “From CodeWithKakes”.' },
+                    ] as Array<{ id: AdKind; title: string; hint: string }>).map((k) => (
+                      <button
+                        key={k.id}
+                        type="button"
+                        aria-pressed={formAdKind === k.id}
+                        onClick={() => setFormAdKind(k.id)}
+                        className={`text-left p-3 rounded-xl border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
+                          formAdKind === k.id
+                            ? 'border-red-500 bg-red-50 dark:bg-red-950/30 ring-1 ring-red-500'
+                            : 'border-slate-200 dark:border-neutral-800 hover:border-slate-300 dark:hover:border-neutral-700'
+                        }`}
+                      >
+                        <span className="block text-sm font-semibold text-slate-900 dark:text-white">{k.title}</span>
+                        <span className="block mt-0.5 text-xs leading-snug text-slate-500 dark:text-neutral-400">{k.hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
+                  <div className={formAdKind === 'sponsor' ? '' : 'hidden'}>
                     <div className="flex items-center justify-between mb-1">
                       <label className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
-                        Advertiser / Sponsor (Optional)
+                        Advertiser who paid *
                       </label>
                       <button
                         type="button"
@@ -1176,7 +1221,7 @@ export const AdsManagement: React.FC<AdsManagementProps> = ({ token, categories 
                       onChange={(e) => setFormAdvertiserId(e.target.value)}
                       className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white"
                     >
-                      <option value="">Direct / Self-Sponsored (No Advertiser)</option>
+                      <option value="">Choose advertiser…</option>
                       {advertisers.map((a) => (
                         <option key={a.id} value={a.id}>
                           {a.name} ({a.contact_name || a.email})
@@ -1310,7 +1355,8 @@ export const AdsManagement: React.FC<AdsManagementProps> = ({ token, categories 
                     <option value="article_in_content">Article In-Content (728x90)</option>
                     <option value="article_end_content">Article End of Content (728x90)</option>
                     <option value="category_top_banner">Category Top Banner</option>
-                    <option value="global_popup">Global Announcement Modal</option>
+                    <option value="global_popup">Pop-up while reading (once per visit)</option>
+                    <option value="sticky_anchor">Sticky bottom bar (mobile &amp; desktop)</option>
                   </select>
                 </div>
 

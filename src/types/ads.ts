@@ -19,7 +19,10 @@ export type PlacementId =
   | 'article_in_content'
   | 'article_end_content'
   | 'category_top_banner'
-  | 'global_popup';
+  | 'global_popup'
+  | 'sticky_anchor';
+
+export type AdKind = 'sponsor' | 'affiliate' | 'own';
 
 export type CampaignStatus =
   | 'draft'
@@ -115,6 +118,7 @@ export interface AdCampaign {
   cta_label?: string;
   alt_text?: string;
   sponsored_label?: string; // defaults to "Sponsored"
+  ad_kind?: AdKind;
   
   // Carousel items (if format === 'carousel')
   carousel_items?: CarouselItem[];
@@ -215,6 +219,9 @@ export interface ServedAdPayload {
   cta_label?: string;
   advertiser_name: string;
   sponsored_label: string;
+  ad_kind?: AdKind;
+  /** Domain of the destination, shown like Google ads do (e.g. example.com) */
+  display_domain?: string;
   click_url: string; // Resolves through server redirect to track clicks
   carousel_items?: Array<{
     id: string;
