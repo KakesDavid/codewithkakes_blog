@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import {
   requireAuth,
@@ -34,6 +34,24 @@ function maskEmail(email: string) {
   return `${user.slice(0, 2)}${'*'.repeat(Math.max(1, user.length - 2))}@${domain}`;
 }
 
+async function verifyAdminForOtp(req: Request, res: Response) {
+  try {
+    const admin = await verifyFirebaseAdmin(bearerToken(req));
+    if (!admin) {
+      res.status(403).json({ success: false, error: 'This Google account is not allowed to access the admin dashboard.' });
+      return undefined;
+    }
+    return admin;
+  } catch (err: any) {
+    console.error('[auth] Could not verify Google sign-in:', err?.message || err);
+    res.status(503).json({
+      success: false,
+      error: 'Google sign-in could not be verified right now. Please try again shortly.',
+    });
+    return undefined;
+  }
+}
+
 // Password login has been removed: admin access is Google sign-in + emailed one-time code only.
 authRouter.post('/login', (_req, res) => {
   res.status(410).json({ success: false, error: 'Password login is disabled. Sign in with Google.' });
@@ -53,10 +71,8 @@ authRouter.get('/otp/status', (_req, res) => {
 
 // POST /api/auth/otp/request  (Authorization: Bearer <Google/Firebase ID token>)
 authRouter.post('/otp/request', rateLimit(5, 15 * 60 * 1000), async (req, res) => {
-  const admin = await verifyFirebaseAdmin(bearerToken(req));
-  if (!admin) {
-    return res.status(403).json({ success: false, error: 'This Google account is not allowed to access the admin dashboard.' });
-  }
+  const admin = await verifyAdminForOtp(req, res);
+  if (!admin) return;
   if (!getBrevoConfig().canSendEmail) {
     return res.status(503).json({
       success: false,
@@ -100,10 +116,8 @@ authRouter.post('/otp/request', rateLimit(5, 15 * 60 * 1000), async (req, res) =
 // POST /api/auth/otp/verify  (Authorization: Bearer <Google ID token>, body: { ticket, code })
 authRouter.post('/otp/verify', rateLimit(10, 15 * 60 * 1000), async (req, res) => {
   cleanup();
-  const admin = await verifyFirebaseAdmin(bearerToken(req));
-  if (!admin) {
-    return res.status(403).json({ success: false, error: 'This Google account is not allowed to access the admin dashboard.' });
-  }
+  const admin = await verifyAdminForOtp(req, res);
+  if (!admin) return;
   const code = String(req.body?.code || '').replace(/\D/g, '');
   const ticket = verifyServerToken<any>(String(req.body?.ticket || ''));
   if (!ticket || ticket.typ !== 'cwk-otp' || ticket.email !== admin.email || ticket.uid !== admin.uid) {
