@@ -12,7 +12,8 @@ export type AppRoute =
   | 'admin-edit'
   | 'admin-categories'
   | 'admin-subscribers'
-  | 'admin-settings';
+  | 'admin-settings'
+  | 'admin-ads';
 
 export interface RouteMatch {
   path: string;
@@ -85,6 +86,9 @@ export function parseRoute(pathname: string, search: string): RouteMatch {
   }
   if (cleanPath === '/admin/settings') {
     return { path: cleanPath, route: 'admin-settings', params: {}, searchParams };
+  }
+  if (cleanPath === '/admin/ads') {
+    return { path: cleanPath, route: 'admin-ads', params: {}, searchParams };
   }
   if (cleanPath === '/admin/dashboard' || cleanPath === '/admin') {
     return { path: cleanPath, route: 'admin-dashboard', params: {}, searchParams };

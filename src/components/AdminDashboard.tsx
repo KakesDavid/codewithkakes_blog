@@ -6,7 +6,6 @@ import {
   Tag as TagIcon,
   Image as ImageIcon,
   Mail,
-  Settings,
   Plus,
   Edit,
   Trash2,
@@ -30,12 +29,13 @@ import {
   Upload,
   Sparkles,
   AlertTriangle,
+  Megaphone,
 } from 'lucide-react';
 import { Article, Category, Tag, NewsletterSubscriber, DashboardStats, User, ContentBlock } from '../types/blog';
 import { api } from '../services/api';
 import { AnalyticsSummary } from '../services/analytics';
-import { resetCookieConsent, CURRENT_CONSENT_VERSION } from '../utils/cookieConsent';
 import { AiContentStudio } from './admin/AiContentStudio';
+import { AdsManagement } from './admin/AdsManagement';
 import { DashboardStatsSkeleton, TableSkeleton } from './common/Skeletons';
 import { EmptyState } from './common/EmptyState';
 import { ErrorState } from './common/ErrorState';
@@ -45,6 +45,7 @@ import {
   serializeBlocksToContent,
   generateBlockId,
 } from '../utils/contentBlocks';
+import { calculateReadingTime } from '../utils/readTime';
 import { getSavedCloudinaryConfig, CloudinaryConfig, getCloudinaryStatus, CloudinaryStatus, uploadToCloudinary } from '../services/cloudinary';
 
 interface AdminDashboardProps {
@@ -72,7 +73,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onRefreshData,
   token,
 }) => {
-  type Section = 'dashboard' | 'articles' | 'ai-content' | 'editor' | 'categories' | 'tags' | 'media' | 'newsletter' | 'settings';
+  type Section = 'dashboard' | 'articles' | 'ai-content' | 'editor' | 'categories' | 'tags' | 'media' | 'newsletter' | 'ads';
   const [activeSection, setActiveSection] = useState<Section>('dashboard');
 
   // Stats & Data
@@ -102,6 +103,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [formCategoryId, setFormCategoryId] = useState('');
   const [formTags, setFormTags] = useState('');
   const [formIsFeatured, setFormIsFeatured] = useState(false);
+  const [formReadTime, setFormReadTime] = useState('');
   const [formSeoTitle, setFormSeoTitle] = useState('');
   const [formSeoDescription, setFormSeoDescription] = useState('');
   const [formVerificationNotes, setFormVerificationNotes] = useState<string[]>([]);
@@ -263,6 +265,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setFormCategoryId(categories[0]?.id || '');
     setFormTags('AI, Engineering, Production');
     setFormIsFeatured(false);
+    setFormReadTime('5 min read');
     setFormSeoTitle('');
     setFormSeoDescription('');
     setFormVerificationNotes([]);
@@ -285,8 +288,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setFormContent(art.content);
     setFormImage(art.featured_image);
     setFormCategoryId(art.category_id);
-    setFormTags(art.tags.map((t) => t.name).join(', '));
+    setFormTags(Array.isArray(art.tags) ? art.tags.map((t: any) => typeof t === 'string' ? t : (t?.name || '')).filter(Boolean).join(', ') : '');
     setFormIsFeatured(art.is_featured);
+    const calculated = calculateReadingTime(art.content, blocksToUse);
+    setFormReadTime(art.read_time && art.read_time !== '5 min read' ? art.read_time : calculated);
     setFormSeoTitle(art.seo_title || '');
     setFormSeoDescription(art.seo_description || '');
     setFormVerificationNotes(art.verification_notes || []);
@@ -318,6 +323,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const targetCatId = formCategoryId || categories[0]?.id;
     const selectedCategory = categories.find((c) => c.id === targetCatId) || categories[0];
 
+    const computedReadTime = calculateReadingTime(serializedContent, formBlocks);
+    const resolvedReadTime = formReadTime && formReadTime !== '5 min read'
+      ? formReadTime
+      : computedReadTime;
+
     const payload = {
       title: formTitle.trim(),
       slug: formSlug.trim() || undefined,
@@ -329,6 +339,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       category: selectedCategory,
       status,
       is_featured: formIsFeatured,
+      read_time: resolvedReadTime,
       seo_title: formSeoTitle.trim() || undefined,
       seo_description: formSeoDescription.trim() || undefined,
       tags: tagsArray,
@@ -470,7 +481,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           { id: 'tags', label: `Tags (${allTags.length})`, icon: TagIcon },
           { id: 'media', label: 'Media', icon: ImageIcon },
           { id: 'newsletter', label: `Newsletter (${subscribers.length})`, icon: Mail },
-          { id: 'settings', label: 'Settings', icon: Settings },
+          { id: 'ads', label: 'Ads & Campaigns', icon: Megaphone },
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeSection === tab.id;
@@ -577,6 +588,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   {stats.total_subscribers}
                 </p>
               </div>
+            </div>
+
+            {/* Quick Ads Management Hub Banner */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-red-600 via-rose-600 to-amber-600 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-xs flex items-center justify-center shrink-0">
+                  <Megaphone className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold text-white">Advertising & Sponsorships Hub</h4>
+                  <p className="text-xs text-white/85 mt-0.5">
+                    Deploy ads anywhere across your site: top banners, sidebars, in-content slots, carousels, or clickable image popup ads with custom redirect URLs.
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setActiveSection('ads')}
+                className="px-4 py-2 rounded-xl bg-white text-red-600 hover:bg-slate-100 text-xs font-bold transition-colors cursor-pointer shrink-0 self-start sm:self-auto shadow-xs"
+              >
+                Manage Ads & Placements →
+              </button>
             </div>
 
             {/* Recent Articles Table */}
@@ -1155,6 +1187,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 />
               </div>
 
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
+                    Reading Time
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const computed = calculateReadingTime(serializeBlocksToContent(formBlocks), formBlocks);
+                      setFormReadTime(computed);
+                    }}
+                    className="text-[10px] text-blue-600 dark:text-red-400 hover:underline cursor-pointer"
+                  >
+                    Auto-calculate
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  placeholder="e.g. 7 min read"
+                  value={formReadTime}
+                  onChange={(e) => setFormReadTime(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white"
+                />
+              </div>
+
               <div className="p-3.5 rounded-lg border border-slate-200 dark:border-neutral-900 bg-slate-50/50 dark:bg-neutral-900/40">
                 <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-800 dark:text-neutral-200">
                   <input
@@ -1375,6 +1432,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <tr>
                     <th className="py-2.5 px-3 font-semibold">Email</th>
                     <th className="py-2.5 px-3 font-semibold">Name</th>
+                    <th className="py-2.5 px-3 font-semibold">Role</th>
                     <th className="py-2.5 px-3 font-semibold">Status</th>
                     <th className="py-2.5 px-3 font-semibold">Subscribed Date</th>
                   </tr>
@@ -1386,6 +1444,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         {sub.email}
                       </td>
                       <td className="py-3 px-3 text-slate-500">{sub.name || '—'}</td>
+                      <td className="py-3 px-3 text-slate-500">
+                        {sub.role ? (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 dark:bg-neutral-800 text-slate-700 dark:text-neutral-300">
+                            {sub.role}
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
                       <td className="py-3 px-3">
                         <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700">
                           {sub.status}
@@ -1403,119 +1470,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
-      {/* --- SECTION 8: SETTINGS --- */}
-      {activeSection === 'settings' && (
-        <div className="bg-white dark:bg-black border border-slate-200 dark:border-neutral-900 rounded-xl p-5 shadow-xs space-y-6">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-              Publication Settings & Privacy
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Manage database sync, SEO protocols, and privacy compliance.
-            </p>
-          </div>
-
-          {/* Gemini AI Content Studio Configuration Card */}
-          <div className="p-4 rounded-xl border border-slate-200 dark:border-neutral-900 bg-slate-50/50 dark:bg-neutral-950/40 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-red-500" />
-                <span>Gemini AI Content Engine</span>
-              </span>
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                Key: GEMINI_KEY
-              </span>
-            </div>
-            <p className="text-xs text-slate-600 dark:text-neutral-400 leading-relaxed">
-              Automated topic research with live Google Search Grounding and structured article drafting uses your Gemini key configured via the environment variable <code className="text-[11px] bg-slate-200 dark:bg-neutral-900 px-1 py-0.5 rounded font-mono font-bold text-red-600 dark:text-red-400">GEMINI_KEY</code>:
-            </p>
-            <div className="bg-slate-900 text-slate-200 p-3 rounded-lg font-mono text-[11px] space-y-1 overflow-x-auto select-all">
-              <div><span className="text-red-400">GEMINI_KEY</span>="your_gemini_api_key"</div>
-            </div>
-          </div>
-
-          {/* Cloudinary Integration Status Card */}
-          <div className="p-4 rounded-xl border border-slate-200 dark:border-neutral-900 bg-slate-50/50 dark:bg-neutral-950/40 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <ImageIcon className="w-4 h-4 text-blue-600" />
-                <span>Cloudinary Media CDN Storage</span>
-              </span>
-              <span
-                className={`text-[10px] font-semibold px-2 py-0.5 rounded ${
-                  cloudinaryStatus?.configured
-                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                }`}
-              >
-                {cloudinaryStatus?.configured
-                  ? `Active (${cloudinaryStatus.cloudName})`
-                  : 'Configuration Needed'}
-              </span>
-            </div>
-            <p className="text-xs text-slate-600 dark:text-neutral-400 leading-relaxed">
-              To enable server-side signed media uploads directly to Cloudinary, add your Cloudinary credentials as environment variables in AI Studio Secrets:
-            </p>
-            <div className="bg-slate-900 text-slate-200 p-3 rounded-lg font-mono text-[11px] space-y-1 overflow-x-auto select-all">
-              <div><span className="text-blue-400">CLOUDINARY_CLOUD_NAME</span>="your_cloud_name"</div>
-              <div><span className="text-blue-400">CLOUDINARY_API_KEY</span>="your_api_key"</div>
-              <div><span className="text-blue-400">CLOUDINARY_API_SECRET</span>="your_api_secret"</div>
-            </div>
-          </div>
-
-          {/* Cookie Consent & Privacy Compliance Card */}
-          <div className="p-4 rounded-xl border border-slate-200 dark:border-neutral-900 bg-slate-50/50 dark:bg-neutral-950/40 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-900 dark:text-white">
-                Cookie Consent & Privacy Architecture
-              </span>
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                Active Policy v{CURRENT_CONSENT_VERSION}
-              </span>
-            </div>
-            <p className="text-xs text-slate-600 dark:text-neutral-400 leading-relaxed">
-              CodeWithKakes enforces a zero-tracking default policy. Optional analytics remain deactivated until a visitor explicitly clicks "Accept Cookies". Choices are stored in compliant cookies (<code className="text-[11px] bg-slate-200 dark:bg-neutral-900 px-1 py-0.5 rounded font-mono">cookie_consent</code>, <code className="text-[11px] bg-slate-200 dark:bg-neutral-900 px-1 py-0.5 rounded font-mono">cookie_consent_version</code>).
-            </p>
-            <div className="pt-1 flex items-center justify-between">
-              <span className="text-[11px] text-slate-500">
-                Test banner re-prompt in this browser:
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  resetCookieConsent();
-                  setFeedback({
-                    type: 'success',
-                    message: 'Consent cookies reset. The consent banner will appear on the next public page visit.',
-                  });
-                }}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-xs font-semibold text-slate-700 dark:text-neutral-200 hover:bg-slate-50 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
-              >
-                Reset My Consent Choice
-              </button>
-            </div>
-          </div>
-
-          <div className="space-y-3 text-xs text-slate-600 dark:text-neutral-400">
-            <div className="p-3 rounded-lg border border-slate-200 dark:border-neutral-900 bg-slate-50 dark:bg-neutral-900/40">
-              <span className="font-semibold text-slate-800 dark:text-neutral-200 block">Database Engine</span>
-              <span>Google Firebase Firestore (Real-time NoSQL)</span>
-            </div>
-            <div className="p-3 rounded-lg border border-slate-200 dark:border-neutral-900 bg-slate-50 dark:bg-neutral-900/40">
-              <span className="font-semibold text-slate-800 dark:text-neutral-200 block">Publication Name</span>
-              <span>CodeWithKakes</span>
-            </div>
-            <div className="p-3 rounded-lg border border-slate-200 dark:border-neutral-900 bg-slate-50 dark:bg-neutral-900/40">
-              <span className="font-semibold text-slate-800 dark:text-neutral-200 block">Sitemap XML</span>
-              <a href="/sitemap.xml" target="_blank" className="text-blue-600 dark:text-red-400 hover:underline">/sitemap.xml</a>
-            </div>
-            <div className="p-3 rounded-lg border border-slate-200 dark:border-neutral-900 bg-slate-50 dark:bg-neutral-900/40">
-              <span className="font-semibold text-slate-800 dark:text-neutral-200 block">Robots Protocol</span>
-              <a href="/robots.txt" target="_blank" className="text-blue-600 dark:text-red-400 hover:underline">/robots.txt</a>
-            </div>
-          </div>
+      {/* --- SECTION 8: ADS & CAMPAIGNS (Requirement: Professional Ads Dashboard & Placements) --- */}
+      {activeSection === 'ads' && (
+        <div className="pt-2 animate-fade-in">
+          <AdsManagement
+            token={token}
+            categories={categories}
+            onNavigateSite={onNavigate}
+          />
         </div>
       )}
+
     </div>
   );
 };

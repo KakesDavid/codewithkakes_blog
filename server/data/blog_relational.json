@@ -61,6 +61,14 @@
       "description": "Curated developer toolkits, design tokens, architecture blueprints, and cheatsheets.",
       "created_at": "2026-01-01T00:00:00.000Z",
       "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "cat-daily-life",
+      "name": "Daily Life & News",
+      "slug": "daily-life",
+      "description": "Normal daily articles, news, business, finance, food, jobs, and lifestyle updates.",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-01T00:00:00.000Z"
     }
   ],
   "tags": [
@@ -247,7 +255,7 @@
       "title": "Beyond the Vibe Check: Building Robust LLM Evaluation Pipelines",
       "slug": "llm-evaluation-pipelines-ai-testing-guide",
       "excerpt": "Stop manually inspecting prompt outputs. Learn how to architect automated LLM evaluation pipelines using deterministic checks, LLM-as-a-judge, and CI/CD gates.",
-      "content": "For decades, software quality assurance rested on deterministic logic. You fed an exact input into a function, evaluated the state against an expected return value, and asserted equality: `assert calculate_total(cart) == 42.50`. If the bits matched, your build turned green. If they diverged by a single float precision point, the CI run failed.\n\nGenerative AI shatters this paradigm. When deploying applications powered by Large Language Models (LLMs), your code interfaces with non-deterministic probabilistic engines operating across high-dimensional semantic spaces. A minor tweak to a system prompt, a temperature variation, or a silent model provider update can degrade downstream task performance without triggering a single classical unit test error.\n\nIn the early rush to production, engineering teams compensated with manual \"vibe checks\"—developers sitting in chat playgrounds, spot-checking five or six sample prompts, and assuming that if the outputs looked reasonable, the release was safe. That workflow no longer holds up. Production engineering demands rigorous, reproducible **Evals**: automated evaluation harnesses that combine deterministic assertions, semantic similarity metrics, and structured model-graded evaluation to catch regressions before they reach users.\n\n---\n\n## The Three-Tiered AI Testing Pyramid\n\nTreating LLM outputs as opaque black boxes is an operational anti-pattern. Just as web engineering balances unit, integration, and end-to-end tests, a resilient AI testing strategy organizes validation into three distinct layers: deterministic heuristics, model-based semantic scoring, and human validation.\n\n| Layer | Primary Focus | Tools & Techniques | Latency & Cost |\n| :--- | :--- | :--- | :--- |\n| **1. Deterministic Heuristics** | Structural integrity, schema conformance, safety limits | Pydantic, JSON Schema, Regex, token counting | Sub-millisecond; near-zero cost |\n| **2. Model-Based Semantic Scoring** | Faithfulness, relevance, tool calling, hallucination checks | Promptfoo, DeepEval, Ragas, G-Eval | Moderate latency; low-to-medium API cost |\n| **3. Human-in-the-Loop & Live Telemetry** | Edge cases, continuous drift, domain nuance | Annotation queues, production sampling | High latency; high human operational cost |\n\n### Layer 1: Deterministic Heuristics\n\nBefore calling an external model to evaluate output quality, exhaust every programmatic check available. If an LLM generates a response that violates your structural schema or exceeds your budget, executing a secondary model-based evaluation is a waste of compute.\n\nDeterministic assertions should enforce:\n- **Structural Schema Conformance:** Validating that structured outputs (such as JSON or tool arguments) strictly adhere to Pydantic models or JSON schemas.\n- **Token & Latency Budgets:** Rejecting responses that breach predefined latency thresholds (e.g., time-to-first-token > 800ms) or exceed allocated token consumption.\n- **Regex & Denylist Filtering:** Catching system prompt leakages, explicit blacklisted keywords, or malformed PII patterns before payload delivery.\n\n### Layer 2: Model-Based Semantic Scoring (LLM-as-a-Judge)\n\nDeterministic checks verify *structure*, but they cannot evaluate *substance*. This is where model-based scoring takes over. By employing specialized reasoning models (such as GPT-4o-mini or Claude 3.5 Haiku) guided by clear rubrics, teams evaluate qualitative criteria.\n\nIn Retrieval-Augmented Generation (RAG) applications, this layer is anchored by the **RAG Triad**:\n1. **Faithfulness:** Does the generated answer derive strictly from the retrieved context without hallucinating claims?\n2. **Answer Relevance:** Does the completion directly address the user's prompt without introducing extraneous, unrequested data?\n3. **Context Recall:** Did the vector retrieval step surface all relevant information necessary to fulfill the prompt?\n\nFor autonomous workflows—explored in depth in our guide on [The Future of AI Agents: What Developers Need to Know](/blog/the-future-of-ai-agents-what-developers-need-to-know)—this layer also grades agent trajectory completion, validating whether an agent selected the correct sequence of tools to accomplish a user goal.\n\n### Layer 3: Human-in-the-Loop and Synthetic Edge Cases\n\nWhile automated tests gate deployments, production traffic constantly surfaces edge cases your initial test suite never considered. Production systems should route a small, sampled percentage of live interactions into an annotation pipeline. Concurrently, teams leverage synthetic data generation—using frontier models to perturb source documentation and generate adversarial edge cases—to continuously expand offline evaluation suites.\n\n---\n\n## Implementing a Hands-On Evaluation Harness\n\nTo move evaluation into your active development lifecycle, test runners like **Promptfoo** and **DeepEval** offer CLI-first, configuration-as-code interfaces that run natively inside local terminals and CI/CD pipelines.\n\nLet’s build a production test suite using Promptfoo. In this example, we configure an eval harness that evaluates a customer support summarizer on schema validity, latency, and factual faithfulness.\n\n### Step 1: Define the Configuration (`promptfooconfig.yaml`)\n\n```yaml\ndescription: \"Customer Support Summarization Eval Suite\"\n\nprompts:\n  - file://prompts/summarizer_v2.txt\n\nproviders:\n  - id: openai:gpt-4o-mini\n    config:\n      temperature: 0.1\n\ntests:\n  - description: \"Billing dispute resolution test\"\n    vars:\n      context: \"Customer was charged $49 on Oct 12 due to an uncancelled trial. Support agent issued a full refund via transaction ID ref_99812. Account downgraded to Free Tier.\"\n      query: \"Summarize the action taken and refund status.\"\n    assert:\n      # 1. Deterministic Heuristic: Latency limit\n      - type: latency\n        threshold: 2500 # ms\n\n      # 2. Deterministic Heuristic: Contains exact transaction ID\n      - type: icontains\n        value: \"ref_99812\"\n\n      # 3. Model-based Judge: Factuality / Faithfulness\n      - type: llm-rubric\n        value: \"Ensure the summary explicitly confirms a full refund was processed and mentions the account status change. Penalize any claim of partial refunds or denied requests.\"\n        provider: openai:gpt-4o-mini\n        threshold: 0.85\n```\n\n### Step 2: Programmatic Validation via DeepEval\n\nIf you prefer writing native Python test suites within `pytest`, DeepEval provides an idiomatic SDK to run RAG triad assertions:\n\n```python\nimport pytest\nfrom deepeval.test_case import LLMTestCase\nfrom deepeval.metrics import FaithfulnessMetric, AnswerRelevancyMetric\nfrom deepeval import assert_test\n\ndef test_rag_faithfulness():\n    context = [\n        \"CodeWithKakes offers tutorials on cloud architecture, backend engineering, and system design.\"\n    ]\n    actual_output = \"CodeWithKakes publishes engineering guides on cloud architecture, system design, and distributed systems.\"\n    \n    test_case = LLMTestCase(\n        input=\"What topics does CodeWithKakes cover?\",\n        actual_output=actual_output,\n        retrieval_context=context\n    )\n    \n    # Initialize LLM-as-a-judge metric using a fast evaluator model\n    metric = FaithfulnessMetric(threshold=0.8, model=\"gpt-4o-mini\")\n    \n    # Run evaluation\n    metric.measure(test_case)\n    assert_test(test_case, [metric])\n```\n\n---\n\n## Mitigating Judge Pitfalls: Position, Verbosity, and Cost\n\nUsing an LLM to grade another LLM introduces unique engineering challenges. Evaluator models correlate reasonably well with human consensus (~80–85%), but they exhibit distinct cognitive biases that skew test outputs if left uncalibrated.\n\n```\nEvaluation Pitfalls & Countermeasures:\n\n┌─────────────────────────────────────────┐\n│  Position Bias                          │ ──> Mitigation: Bidirectional Pairwise Swapping\n│  (Prefers Option A over Option B)       │     (Run prompt as A/B, then B/A; average scores)\n└─────────────────────────────────────────┘\n┌─────────────────────────────────────────┐\n│  Verbosity Bias                         │ ──> Mitigation: Chain-of-Thought (CoT) Rubrics\n│  (Confuses length with quality)         │     (Explicitly penalize fluff in grading criteria)\n└─────────────────────────────────────────┘\n┌─────────────────────────────────────────┐\n│  Judge Cost & Latency Overheads         │ ──> Mitigation: Tiered Model Selection\n│  (Frontier models drain eval budgets)   │     (Use GPT-4o-mini or Claude 3.5 Haiku as judges)\n└─────────────────────────────────────────┘\n```\n\n### Neutralizing Position and Verbosity Bias\n\n1. **Bidirectional Pairwise Swapping:** When evaluating which of two prompt variants performs better, evaluator models consistently favor whichever candidate appears first in the prompt (`Candidate A`). To counter this, your test runner must run comparisons twice—first evaluating `[A, B]` and then evaluating `[B, A]`. If the judge reverses its preference when order changes, mark the result as inconclusive.\n2. **Constrained Chain-of-Thought (CoT) Rubrics:** Unconstrained judges default to favoring wordy completions, confusing verbosity with completeness. Explicitly define negative criteria inside your rubric:\n   > *\"Score this output between 0.0 and 1.0. Deduct 0.3 points if the explanation contains superfluous pleasantries or redundant details. First output your step-by-step reasoning, followed by the final numeric score formatted as SCORE: <float>.\"*\n\n### Slashing Evaluation Cost and Latency\n\nRunning frontier models like GPT-4o or Claude 3.5 Sonnet to score hundreds of unit tests across every pull request quickly becomes cost-prohibitive. Instead:\n- **Use Distilled Reasoners:** Deploy efficient, smaller models like `gpt-4o-mini`, `claude-3-5-haiku`, or open-weights evaluation models (such as Prometheus) as judges. They perform rubric parsing reliably at a fraction of the cost.\n- **Heuristic Pre-Filtering:** Only run LLM judges on outputs that clear deterministic linting, JSON schema validation, and embedding-based cosine similarity filters first.\n\n---\n\n## Integrating Evals into CI/CD\n\nAutomated evals deliver the most value when integrated into your standard GitHub Actions or CI pipeline, turning LLM regressions into blocking pull request failures.\n\n```yaml\nname: LLM Evaluation Suite\n\non:\n  pull_request:\n    paths:\n      - 'prompts/**'\n      - 'src/agents/**'\n\njobs:\n  run-evals:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n\n      - name: Set up Node.js\n        uses: actions/setup-node@v4\n        with:\n          node-version: 20\n\n      - name: Install Promptfoo\n        run: npm install -g promptfoo\n\n      - name: Run Evals & Assert Thresholds\n        env:\n          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}\n        run: |\n          promptfoo eval --config promptfooconfig.yaml --output output.json\n          # Block merge if aggregate score drops below 85%\n          node -e '\n            const fs = require(\"fs\");\n            const results = JSON.parse(fs.readFileSync(\"output.json\"));\n            const passRate = results.results.stats.successes / results.results.stats.total;\n            console.log(`Pass Rate: ${(passRate * 100).toFixed(2)}%`);\n            if (passRate < 0.85) {\n              console.error(\"Eval score dropped below minimum threshold (0.85)!\");\n              process.exit(1);\n            }\n          '\n```\n\n> **Core Takeaway:** By treating prompt changes with the same testing rigor applied to database schema migrations or core business logic, you protect production systems from silent hallucinations and unexpected behavioral drift.\n\nMoving away from subjective vibe checks toward deterministic assertions and systematic LLM-as-a-judge harnesses transforms AI engineering from speculative experimentation into dependable software craft.",
+      "content": "For decades, software quality assurance rested on deterministic logic. You fed an exact input into a function, evaluated the state against an expected return value, and asserted equality: `assert calculate_total(cart) == 42.50`. If the bits matched, your build turned green. If they diverged by a single float precision point, the CI run failed.\n\nGenerative AI shatters this paradigm. When deploying applications powered by Large Language Models (LLMs), your code interfaces with non-deterministic probabilistic engines operating across high-dimensional semantic spaces. A minor tweak to a system prompt, a temperature variation, or a silent model provider update can degrade downstream task performance without triggering a single classical unit test error.\n\nIn the early rush to production, engineering teams compensated with manual \"vibe checks\"\u2014developers sitting in chat playgrounds, spot-checking five or six sample prompts, and assuming that if the outputs looked reasonable, the release was safe. That workflow no longer holds up. Production engineering demands rigorous, reproducible **Evals**: automated evaluation harnesses that combine deterministic assertions, semantic similarity metrics, and structured model-graded evaluation to catch regressions before they reach users.\n\n---\n\n## The Three-Tiered AI Testing Pyramid\n\nTreating LLM outputs as opaque black boxes is an operational anti-pattern. Just as web engineering balances unit, integration, and end-to-end tests, a resilient AI testing strategy organizes validation into three distinct layers: deterministic heuristics, model-based semantic scoring, and human validation.\n\n| Layer | Primary Focus | Tools & Techniques | Latency & Cost |\n| :--- | :--- | :--- | :--- |\n| **1. Deterministic Heuristics** | Structural integrity, schema conformance, safety limits | Pydantic, JSON Schema, Regex, token counting | Sub-millisecond; near-zero cost |\n| **2. Model-Based Semantic Scoring** | Faithfulness, relevance, tool calling, hallucination checks | Promptfoo, DeepEval, Ragas, G-Eval | Moderate latency; low-to-medium API cost |\n| **3. Human-in-the-Loop & Live Telemetry** | Edge cases, continuous drift, domain nuance | Annotation queues, production sampling | High latency; high human operational cost |\n\n### Layer 1: Deterministic Heuristics\n\nBefore calling an external model to evaluate output quality, exhaust every programmatic check available. If an LLM generates a response that violates your structural schema or exceeds your budget, executing a secondary model-based evaluation is a waste of compute.\n\nDeterministic assertions should enforce:\n- **Structural Schema Conformance:** Validating that structured outputs (such as JSON or tool arguments) strictly adhere to Pydantic models or JSON schemas.\n- **Token & Latency Budgets:** Rejecting responses that breach predefined latency thresholds (e.g., time-to-first-token > 800ms) or exceed allocated token consumption.\n- **Regex & Denylist Filtering:** Catching system prompt leakages, explicit blacklisted keywords, or malformed PII patterns before payload delivery.\n\n### Layer 2: Model-Based Semantic Scoring (LLM-as-a-Judge)\n\nDeterministic checks verify *structure*, but they cannot evaluate *substance*. This is where model-based scoring takes over. By employing specialized reasoning models (such as GPT-4o-mini or Claude 3.5 Haiku) guided by clear rubrics, teams evaluate qualitative criteria.\n\nIn Retrieval-Augmented Generation (RAG) applications, this layer is anchored by the **RAG Triad**:\n1. **Faithfulness:** Does the generated answer derive strictly from the retrieved context without hallucinating claims?\n2. **Answer Relevance:** Does the completion directly address the user's prompt without introducing extraneous, unrequested data?\n3. **Context Recall:** Did the vector retrieval step surface all relevant information necessary to fulfill the prompt?\n\nFor autonomous workflows\u2014explored in depth in our guide on [The Future of AI Agents: What Developers Need to Know](/blog/the-future-of-ai-agents-what-developers-need-to-know)\u2014this layer also grades agent trajectory completion, validating whether an agent selected the correct sequence of tools to accomplish a user goal.\n\n### Layer 3: Human-in-the-Loop and Synthetic Edge Cases\n\nWhile automated tests gate deployments, production traffic constantly surfaces edge cases your initial test suite never considered. Production systems should route a small, sampled percentage of live interactions into an annotation pipeline. Concurrently, teams leverage synthetic data generation\u2014using frontier models to perturb source documentation and generate adversarial edge cases\u2014to continuously expand offline evaluation suites.\n\n---\n\n## Implementing a Hands-On Evaluation Harness\n\nTo move evaluation into your active development lifecycle, test runners like **Promptfoo** and **DeepEval** offer CLI-first, configuration-as-code interfaces that run natively inside local terminals and CI/CD pipelines.\n\nLet\u2019s build a production test suite using Promptfoo. In this example, we configure an eval harness that evaluates a customer support summarizer on schema validity, latency, and factual faithfulness.\n\n### Step 1: Define the Configuration (`promptfooconfig.yaml`)\n\n```yaml\ndescription: \"Customer Support Summarization Eval Suite\"\n\nprompts:\n  - file://prompts/summarizer_v2.txt\n\nproviders:\n  - id: openai:gpt-4o-mini\n    config:\n      temperature: 0.1\n\ntests:\n  - description: \"Billing dispute resolution test\"\n    vars:\n      context: \"Customer was charged $49 on Oct 12 due to an uncancelled trial. Support agent issued a full refund via transaction ID ref_99812. Account downgraded to Free Tier.\"\n      query: \"Summarize the action taken and refund status.\"\n    assert:\n      # 1. Deterministic Heuristic: Latency limit\n      - type: latency\n        threshold: 2500 # ms\n\n      # 2. Deterministic Heuristic: Contains exact transaction ID\n      - type: icontains\n        value: \"ref_99812\"\n\n      # 3. Model-based Judge: Factuality / Faithfulness\n      - type: llm-rubric\n        value: \"Ensure the summary explicitly confirms a full refund was processed and mentions the account status change. Penalize any claim of partial refunds or denied requests.\"\n        provider: openai:gpt-4o-mini\n        threshold: 0.85\n```\n\n### Step 2: Programmatic Validation via DeepEval\n\nIf you prefer writing native Python test suites within `pytest`, DeepEval provides an idiomatic SDK to run RAG triad assertions:\n\n```python\nimport pytest\nfrom deepeval.test_case import LLMTestCase\nfrom deepeval.metrics import FaithfulnessMetric, AnswerRelevancyMetric\nfrom deepeval import assert_test\n\ndef test_rag_faithfulness():\n    context = [\n        \"CodeWithKakes offers tutorials on cloud architecture, backend engineering, and system design.\"\n    ]\n    actual_output = \"CodeWithKakes publishes engineering guides on cloud architecture, system design, and distributed systems.\"\n    \n    test_case = LLMTestCase(\n        input=\"What topics does CodeWithKakes cover?\",\n        actual_output=actual_output,\n        retrieval_context=context\n    )\n    \n    # Initialize LLM-as-a-judge metric using a fast evaluator model\n    metric = FaithfulnessMetric(threshold=0.8, model=\"gpt-4o-mini\")\n    \n    # Run evaluation\n    metric.measure(test_case)\n    assert_test(test_case, [metric])\n```\n\n---\n\n## Mitigating Judge Pitfalls: Position, Verbosity, and Cost\n\nUsing an LLM to grade another LLM introduces unique engineering challenges. Evaluator models correlate reasonably well with human consensus (~80\u201385%), but they exhibit distinct cognitive biases that skew test outputs if left uncalibrated.\n\n```\nEvaluation Pitfalls & Countermeasures:\n\n\u250c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2510\n\u2502  Position Bias                          \u2502 \u2500\u2500> Mitigation: Bidirectional Pairwise Swapping\n\u2502  (Prefers Option A over Option B)       \u2502     (Run prompt as A/B, then B/A; average scores)\n\u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518\n\u250c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2510\n\u2502  Verbosity Bias                         \u2502 \u2500\u2500> Mitigation: Chain-of-Thought (CoT) Rubrics\n\u2502  (Confuses length with quality)         \u2502     (Explicitly penalize fluff in grading criteria)\n\u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518\n\u250c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2510\n\u2502  Judge Cost & Latency Overheads         \u2502 \u2500\u2500> Mitigation: Tiered Model Selection\n\u2502  (Frontier models drain eval budgets)   \u2502     (Use GPT-4o-mini or Claude 3.5 Haiku as judges)\n\u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518\n```\n\n### Neutralizing Position and Verbosity Bias\n\n1. **Bidirectional Pairwise Swapping:** When evaluating which of two prompt variants performs better, evaluator models consistently favor whichever candidate appears first in the prompt (`Candidate A`). To counter this, your test runner must run comparisons twice\u2014first evaluating `[A, B]` and then evaluating `[B, A]`. If the judge reverses its preference when order changes, mark the result as inconclusive.\n2. **Constrained Chain-of-Thought (CoT) Rubrics:** Unconstrained judges default to favoring wordy completions, confusing verbosity with completeness. Explicitly define negative criteria inside your rubric:\n   > *\"Score this output between 0.0 and 1.0. Deduct 0.3 points if the explanation contains superfluous pleasantries or redundant details. First output your step-by-step reasoning, followed by the final numeric score formatted as SCORE: <float>.\"*\n\n### Slashing Evaluation Cost and Latency\n\nRunning frontier models like GPT-4o or Claude 3.5 Sonnet to score hundreds of unit tests across every pull request quickly becomes cost-prohibitive. Instead:\n- **Use Distilled Reasoners:** Deploy efficient, smaller models like `gpt-4o-mini`, `claude-3-5-haiku`, or open-weights evaluation models (such as Prometheus) as judges. They perform rubric parsing reliably at a fraction of the cost.\n- **Heuristic Pre-Filtering:** Only run LLM judges on outputs that clear deterministic linting, JSON schema validation, and embedding-based cosine similarity filters first.\n\n---\n\n## Integrating Evals into CI/CD\n\nAutomated evals deliver the most value when integrated into your standard GitHub Actions or CI pipeline, turning LLM regressions into blocking pull request failures.\n\n```yaml\nname: LLM Evaluation Suite\n\non:\n  pull_request:\n    paths:\n      - 'prompts/**'\n      - 'src/agents/**'\n\njobs:\n  run-evals:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n\n      - name: Set up Node.js\n        uses: actions/setup-node@v4\n        with:\n          node-version: 20\n\n      - name: Install Promptfoo\n        run: npm install -g promptfoo\n\n      - name: Run Evals & Assert Thresholds\n        env:\n          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}\n        run: |\n          promptfoo eval --config promptfooconfig.yaml --output output.json\n          # Block merge if aggregate score drops below 85%\n          node -e '\n            const fs = require(\"fs\");\n            const results = JSON.parse(fs.readFileSync(\"output.json\"));\n            const passRate = results.results.stats.successes / results.results.stats.total;\n            console.log(`Pass Rate: ${(passRate * 100).toFixed(2)}%`);\n            if (passRate < 0.85) {\n              console.error(\"Eval score dropped below minimum threshold (0.85)!\");\n              process.exit(1);\n            }\n          '\n```\n\n> **Core Takeaway:** By treating prompt changes with the same testing rigor applied to database schema migrations or core business logic, you protect production systems from silent hallucinations and unexpected behavioral drift.\n\nMoving away from subjective vibe checks toward deterministic assertions and systematic LLM-as-a-judge harnesses transforms AI engineering from speculative experimentation into dependable software craft.",
       "featured_image": "/src/assets/images/hero_openai_laptop_1791327071378.jpg",
       "category_id": "cat-ai",
       "author_id": "admin-user",
@@ -332,7 +340,7 @@
       "title": "Testing AI Systems: A Practical Guide to Evaluating Agentic Architectures",
       "slug": "testing-ai-systems-evaluating-agentic-architectures",
       "excerpt": "Learn how to build resilient evaluation pipelines, benchmark LLM outputs, and unit-test autonomous agent workflows with deterministic test harnesses.",
-      "content": "Building autonomous systems requires moving past ad-hoc prompt tweaks and toward repeatable, automated evaluation suites. When an LLM powers dynamic routing, function calling, or state transitions in your application, traditional assertions like `assert response == expected` collapse under stochastic variability.\n\nTo run AI systems safely in production, teams need an evaluation pipeline that tests both deterministic runtime logic and probabilistic language outputs.\n\n---\n\n## The Dual-Layer Testing Problem in AI\n\nModern AI applications consist of two distinct execution modes:\n\n1. **Deterministic Execution:** Parsing JSON, validating parameter schemas, executing SQL queries, and handling database connections.\n2. **Stochastic Execution:** Natural language reasoning, context retrieval relevance, and fuzzy entity extraction.\n\nFailing to separate these two concerns leads to flaky CI/CD test runs. If an agent fails to extract a user's intent, did the retrieval context miss the relevant docs, or did the model deviate during tool invocation?\n\n```\n+-------------------------------------------------------------+\n|                      Incoming Request                       |\n+-------------------------------------------------------------+\n                               |\n                               v\n+-------------------------------------------------------------+\n|               Deterministic Ingestion & Guard               |\n|   - Schema validation (Pydantic / Zod)                      |\n|   - Auth token & rate-limiting checks                       |\n+-------------------------------------------------------------+\n                               |\n                               v\n+-------------------------------------------------------------+\n|                  Agent Reasoning Loop (LLM)                 |\n|   - Evaluated via Semantic Similarity & Rubric Scorers      |\n+-------------------------------------------------------------+\n                               |\n                               v\n+-------------------------------------------------------------+\n|                 Deterministic Tool Execution                |\n|   - Mocked external APIs & strict sandbox verification     |\n+-------------------------------------------------------------+\n```\n\n---\n\n## 1. Structuring Unit Tests for Deterministic Tool Calls\n\nBefore measuring qualitative outputs, verify that your model strictly respects tool parameters. You can achieve this deterministically without calling expensive foundational model APIs on every local commit by mocking the completions endpoint or asserting on the output schemas.\n\nHere is how to write a deterministic pytest harness that asserts agent function calling using Pydantic validation:\n\n```python\nfrom typing import Literal\nfrom pydantic import BaseModel, Field, ValidationError\nimport pytest\n\nclass DatabaseQueryTool(BaseModel):\n    action: Literal[\"select\", \"count\"]\n    table: str = Field(..., pattern=\"^[a-zA-Z0-9_]+$\")\n    limit: int = Field(default=10, le=100)\n\ndef test_database_query_tool_schema_enforcement():\n    raw_model_output = {\n        \"action\": \"select\",\n        \"table\": \"users\",\n        \"limit\": 50\n    }\n    \n    # Validate model-generated tool payload\n    tool_call = DatabaseQueryTool(**raw_model_output)\n    assert tool_call.action == \"select\"\n    assert tool_call.limit == 50\n\ndef test_database_query_tool_invalid_payload():\n    # Ensure invalid payloads rejected immediately by validation layer\n    raw_malformed_output = {\n        \"action\": \"drop_table\",\n        \"table\": \"users; DROP TABLE users;--\",\n        \"limit\": 500\n    }\n    \n    with pytest.raises(ValidationError):\n        DatabaseQueryTool(**raw_malformed_output)\n```\n\nIsolating validation ensures malformed agent arguments get intercepted before hitting execution layers or staging databases.\n\n---\n\n## 2. Implementing Programmatic Evals for LLM Outputs\n\nWhen testing whether an agent's response answers an operational question correctly, binary string comparison is insufficient. Instead, combine three automated evaluation patterns:\n\n- **Exact Substring / Regex Matching:** Essential for checking compliance disclosures, SKU references, or mandatory keywords.\n- **Semantic Distance (Embedding Cosine Similarity):** Useful for ensuring generated answers align closely with a curated ground truth.\n- **Model-as-a-Judge Rubrics:** Using a smaller, frozen model checkpoint to evaluate whether an output meets specific criteria.\n\n### Semantic Similarity Verification\n\nThe following helper demonstrates checking output alignment against a verified reference answer using vector cosine similarity:\n\n```python\nimport numpy as np\n\ndef cosine_similarity(a: list[float], b: list[float]) -> float:\n    vec_a = np.array(a)\n    vec_b = np.array(b)\n    return float(np.dot(vec_a, vec_b) / (np.linalg.norm(vec_a) * np.linalg.norm(vec_b)))\n\ndef test_answer_semantic_similarity(mock_embedder):\n    reference_answer = \"Configure your deployment target using the environment variable STAGE_ENV.\"\n    actual_llm_response = \"You need to export STAGE_ENV to define where your service deploys.\"\n    \n    ref_vector = mock_embedder.embed_query(reference_answer)\n    act_vector = mock_embedder.embed_query(actual_llm_response)\n    \n    score = cosine_similarity(ref_vector, act_vector)\n    \n    # Threshold established based on historical variance runs\n    assert score >= 0.88, f\"Semantic divergence detected: score was {score:.2f}\"\n```\n\n---\n\n## 3. Regression Testing and Dataset Versioning\n\nPrompts inevitably drift when system instructions change or upstream model providers roll out point updates. As explored in our deep dive on [The Future of AI Agents: What Developers Need to Know](/blog/the-future-of-ai-agents-what-developers-need-to-know), enterprise agents depend heavily on multi-turn context accuracy. Without continuous regression suites, minor adjustments can break downstream task routing.\n\n### Recommended Regression Architecture\n\n| Test Tier | Trigger Frequency | Cost Factor | Primary Objective |\n| :--- | :--- | :--- | :--- |\n| **Unit (Mocked)** | On every `git push` | Free (Local) | Validate schemas, tool parsing, error fallbacks |\n| **Synthetics (Mini-Eval)** | Pull Request | Low (< $0.50) | Run 20 golden prompt cases using lightweight models |\n| **Golden Suite** | Nightly / Pre-merge to main | Medium ($5–$20) | Comprehensive 500+ test case validation across core domains |\n\n> **Key Takeaway:** Treat your evaluation datasets as mission-critical code. Store golden question-and-answer pairs in versioned JSONL or Parquet files alongside your service repository.\n\n---\n\n## Summary Checklist for Deployment\n\n1. Enforce strict type validation around all external tool invocations.\n2. Mock foundational LLM API endpoints during rapid unit testing to prevent flaky, slow CI builds.\n3. Implement a multi-metric scoring pipeline (regex bounds, vector similarity, and LLM-as-a-judge).\n4. Track semantic regressions across releases before pointing production workloads to newer model checkpoints.",
+      "content": "Building autonomous systems requires moving past ad-hoc prompt tweaks and toward repeatable, automated evaluation suites. When an LLM powers dynamic routing, function calling, or state transitions in your application, traditional assertions like `assert response == expected` collapse under stochastic variability.\n\nTo run AI systems safely in production, teams need an evaluation pipeline that tests both deterministic runtime logic and probabilistic language outputs.\n\n---\n\n## The Dual-Layer Testing Problem in AI\n\nModern AI applications consist of two distinct execution modes:\n\n1. **Deterministic Execution:** Parsing JSON, validating parameter schemas, executing SQL queries, and handling database connections.\n2. **Stochastic Execution:** Natural language reasoning, context retrieval relevance, and fuzzy entity extraction.\n\nFailing to separate these two concerns leads to flaky CI/CD test runs. If an agent fails to extract a user's intent, did the retrieval context miss the relevant docs, or did the model deviate during tool invocation?\n\n```\n+-------------------------------------------------------------+\n|                      Incoming Request                       |\n+-------------------------------------------------------------+\n                               |\n                               v\n+-------------------------------------------------------------+\n|               Deterministic Ingestion & Guard               |\n|   - Schema validation (Pydantic / Zod)                      |\n|   - Auth token & rate-limiting checks                       |\n+-------------------------------------------------------------+\n                               |\n                               v\n+-------------------------------------------------------------+\n|                  Agent Reasoning Loop (LLM)                 |\n|   - Evaluated via Semantic Similarity & Rubric Scorers      |\n+-------------------------------------------------------------+\n                               |\n                               v\n+-------------------------------------------------------------+\n|                 Deterministic Tool Execution                |\n|   - Mocked external APIs & strict sandbox verification     |\n+-------------------------------------------------------------+\n```\n\n---\n\n## 1. Structuring Unit Tests for Deterministic Tool Calls\n\nBefore measuring qualitative outputs, verify that your model strictly respects tool parameters. You can achieve this deterministically without calling expensive foundational model APIs on every local commit by mocking the completions endpoint or asserting on the output schemas.\n\nHere is how to write a deterministic pytest harness that asserts agent function calling using Pydantic validation:\n\n```python\nfrom typing import Literal\nfrom pydantic import BaseModel, Field, ValidationError\nimport pytest\n\nclass DatabaseQueryTool(BaseModel):\n    action: Literal[\"select\", \"count\"]\n    table: str = Field(..., pattern=\"^[a-zA-Z0-9_]+$\")\n    limit: int = Field(default=10, le=100)\n\ndef test_database_query_tool_schema_enforcement():\n    raw_model_output = {\n        \"action\": \"select\",\n        \"table\": \"users\",\n        \"limit\": 50\n    }\n    \n    # Validate model-generated tool payload\n    tool_call = DatabaseQueryTool(**raw_model_output)\n    assert tool_call.action == \"select\"\n    assert tool_call.limit == 50\n\ndef test_database_query_tool_invalid_payload():\n    # Ensure invalid payloads rejected immediately by validation layer\n    raw_malformed_output = {\n        \"action\": \"drop_table\",\n        \"table\": \"users; DROP TABLE users;--\",\n        \"limit\": 500\n    }\n    \n    with pytest.raises(ValidationError):\n        DatabaseQueryTool(**raw_malformed_output)\n```\n\nIsolating validation ensures malformed agent arguments get intercepted before hitting execution layers or staging databases.\n\n---\n\n## 2. Implementing Programmatic Evals for LLM Outputs\n\nWhen testing whether an agent's response answers an operational question correctly, binary string comparison is insufficient. Instead, combine three automated evaluation patterns:\n\n- **Exact Substring / Regex Matching:** Essential for checking compliance disclosures, SKU references, or mandatory keywords.\n- **Semantic Distance (Embedding Cosine Similarity):** Useful for ensuring generated answers align closely with a curated ground truth.\n- **Model-as-a-Judge Rubrics:** Using a smaller, frozen model checkpoint to evaluate whether an output meets specific criteria.\n\n### Semantic Similarity Verification\n\nThe following helper demonstrates checking output alignment against a verified reference answer using vector cosine similarity:\n\n```python\nimport numpy as np\n\ndef cosine_similarity(a: list[float], b: list[float]) -> float:\n    vec_a = np.array(a)\n    vec_b = np.array(b)\n    return float(np.dot(vec_a, vec_b) / (np.linalg.norm(vec_a) * np.linalg.norm(vec_b)))\n\ndef test_answer_semantic_similarity(mock_embedder):\n    reference_answer = \"Configure your deployment target using the environment variable STAGE_ENV.\"\n    actual_llm_response = \"You need to export STAGE_ENV to define where your service deploys.\"\n    \n    ref_vector = mock_embedder.embed_query(reference_answer)\n    act_vector = mock_embedder.embed_query(actual_llm_response)\n    \n    score = cosine_similarity(ref_vector, act_vector)\n    \n    # Threshold established based on historical variance runs\n    assert score >= 0.88, f\"Semantic divergence detected: score was {score:.2f}\"\n```\n\n---\n\n## 3. Regression Testing and Dataset Versioning\n\nPrompts inevitably drift when system instructions change or upstream model providers roll out point updates. As explored in our deep dive on [The Future of AI Agents: What Developers Need to Know](/blog/the-future-of-ai-agents-what-developers-need-to-know), enterprise agents depend heavily on multi-turn context accuracy. Without continuous regression suites, minor adjustments can break downstream task routing.\n\n### Recommended Regression Architecture\n\n| Test Tier | Trigger Frequency | Cost Factor | Primary Objective |\n| :--- | :--- | :--- | :--- |\n| **Unit (Mocked)** | On every `git push` | Free (Local) | Validate schemas, tool parsing, error fallbacks |\n| **Synthetics (Mini-Eval)** | Pull Request | Low (< $0.50) | Run 20 golden prompt cases using lightweight models |\n| **Golden Suite** | Nightly / Pre-merge to main | Medium ($5\u2013$20) | Comprehensive 500+ test case validation across core domains |\n\n> **Key Takeaway:** Treat your evaluation datasets as mission-critical code. Store golden question-and-answer pairs in versioned JSONL or Parquet files alongside your service repository.\n\n---\n\n## Summary Checklist for Deployment\n\n1. Enforce strict type validation around all external tool invocations.\n2. Mock foundational LLM API endpoints during rapid unit testing to prevent flaky, slow CI builds.\n3. Implement a multi-metric scoring pipeline (regex bounds, vector similarity, and LLM-as-a-judge).\n4. Track semantic regressions across releases before pointing production workloads to newer model checkpoints.",
       "featured_image": "/src/assets/images/hero_openai_laptop_1791327071378.jpg",
       "category_id": "cat-ai",
       "author_id": "admin-user",
@@ -623,14 +631,14 @@
     {
       "topic": "Test topic",
       "content_type": "Technology Explainer",
-      "target_length": "1,200–1,800 words",
+      "target_length": "1,200\u20131,800 words",
       "research_depth": "Standard",
       "category_id": "cat-ai",
       "research_summary": "Testing and evaluating generative AI systems represents a fundamental paradigm shift from traditional deterministic software testing. In classical engineering pipelines, unit and integration tests validate deterministic inputs against exact boolean or assertional outputs. In contrast, applications powered by Large Language Models (LLMs) operate non-deterministically across high-dimensional semantic spaces. Consequently, the modern AI engineering stack has formalized 'Evals' (evaluation harnesses) as the unit testing standard for production AI, combining heuristic checks, semantic similarity metrics, and 'LLM-as-a-judge' pipelines to quantify accuracy, hallucination rates, and safety.\n\nContemporary AI evaluation architectures typically stratify testing into three primary tiers: deterministic heuristics, model-based semantic scoring, and human-in-the-loop validation. Deterministic tests enforce strict structural constraints (e.g., JSON schema adherence, latency thresholds, token budget consumption, and regex-based guardrails). Model-based evaluation layers utilize smaller or specialized reasoning models (such as GPT-4o-mini, Claude 3.5 Haiku, or fine-tuned Prometheus models) running standardized rubrics to assess subjective criteria including faithfulness, context relevancy, tool-calling precision, and tone. Frameworks such as Promptfoo, DeepEval, Ragas, and Braintrust have emerged as dominant tools bridging offline benchmark suites with live CI/CD pipelines.\n\nRecent developments emphasize minimizing evaluation latency and cost while mitigating judge bias. Critical challenges in current evaluation systems include position bias (judges favoring the first candidate response), verbosity bias (favoring longer responses regardless of conciseness), and self-enhancement bias (proprietary models scoring their own outputs higher). To counter this, engineering teams increasingly adopt G-Eval frameworks, pairwise ranking with position swapping, and reference-guided evaluations. Concurrently, synthetic test data generation has matured, allowing developers to generate hundreds of edge-case test vectors from raw context documents to stress-test Retrieval-Augmented Generation (RAG) and agentic tool workflows before deployment.",
       "key_findings": [
         "Architectural Shift: Transition from binary assertions to probabilistic scoring matrices; AI test suites run multi-metric evaluation across ground-truth benchmarks, RAG triad metrics (faithfulness, answer relevance, context recall), and agent trajectory completion.",
         "Tooling & CI/CD Standard: Adoption of open-source CLI-driven test harnesses (e.g., Promptfoo, DeepEval) integrated directly into GitHub Actions, failing builds when regressions in composite eval scores drop below defined thresholds (e.g., < 0.85).",
-        "Judge Model Tradeoffs: Using frontier LLMs as judges yields high human correlation (~80–85%) but introduces substantial latency and cost overheads; teams mitigate this through sampled evaluations, smaller quantized judges, or hybrid heuristic pre-filters.",
+        "Judge Model Tradeoffs: Using frontier LLMs as judges yields high human correlation (~80\u201385%) but introduces substantial latency and cost overheads; teams mitigate this through sampled evaluations, smaller quantized judges, or hybrid heuristic pre-filters.",
         "Mitigating Bias: Production-grade eval systems mandate counter-bias measures such as bidirectional candidate swapping (A/B vs B/A) and Chain-of-Thought (CoT) scoring rubrics to constrain subjective variance."
       ],
       "facts_to_verify": [
@@ -641,7 +649,7 @@
       "recommended_angle": "A pragmatic engineering guide on architecting a resilient AI CI/CD pipeline: moving past manual vibe-checks to deterministic assertions and cost-effective LLM-as-a-Judge test suites that catch regressions before production deployments.",
       "recommended_audience": "Mid-to-senior software engineers, backend developers, and ML engineers integrating LLMs into web services and production cloud platforms.",
       "recommended_outline": [
-        "1. Introduction: The Death of the 'Vibe Check' — Why deterministic testing fails for generative AI and the necessity of automated Evals.",
+        "1. Introduction: The Death of the 'Vibe Check' \u2014 Why deterministic testing fails for generative AI and the necessity of automated Evals.",
         "2. The AI Testing Pyramid: Layering deterministic linting/schemas, semantic similarity (embeddings), and model-based judges (LLM-as-a-Judge).",
         "3. Hands-on Tutorial: Setting up a reproducible test harness using Promptfoo/DeepEval with custom scoring rubrics and CI/CD integration.",
         "4. Handling Judge Pitfalls: Practical engineering patterns to neutralize position bias, verbosity bias, and prohibitive eval API costs.",
@@ -692,5 +700,377 @@
       "updated_at": "2026-10-08T08:56:21.412Z",
       "article_id": "art-1791449781410-392"
     }
-  ]
+  ],
+  "advertisers": [
+    {
+      "id": "adv-neon-01",
+      "name": "Neon Serverless Postgres",
+      "contact_name": "Sarah Lin",
+      "email": "partnerships@neon.tech",
+      "phone": "+1 415-555-0192",
+      "website_url": "https://neon.tech",
+      "description": "Serverless Postgres built for scale and instant branching for modern developers.",
+      "internal_notes": "Key partner for backend and cloud databases.",
+      "is_archived": false,
+      "created_at": "2026-09-01T00:00:00.000Z",
+      "updated_at": "2026-09-01T00:00:00.000Z"
+    },
+    {
+      "id": "adv-cursor-02",
+      "name": "Cursor AI",
+      "contact_name": "Elena Vance",
+      "email": "ads@cursor.sh",
+      "phone": "+1 415-555-0144",
+      "website_url": "https://cursor.sh",
+      "description": "The AI-first Code Editor built for software engineering productivity.",
+      "internal_notes": "Direct sponsorship contract.",
+      "is_archived": false,
+      "created_at": "2026-09-10T00:00:00.000Z",
+      "updated_at": "2026-09-10T00:00:00.000Z"
+    },
+    {
+      "id": "adv-supabase-03",
+      "name": "Supabase",
+      "contact_name": "Mark Tech",
+      "email": "sponsor@supabase.com",
+      "phone": "+1 415-555-0188",
+      "website_url": "https://supabase.com",
+      "description": "The open source Firebase alternative with real-time PostgreSQL database and auth.",
+      "internal_notes": "Quarterly sponsor for tutorials and dev tools.",
+      "is_archived": false,
+      "created_at": "2026-09-15T00:00:00.000Z",
+      "updated_at": "2026-09-15T00:00:00.000Z"
+    }
+  ],
+  "ad_campaigns": [
+    {
+      "id": "camp-cursor-active",
+      "name": "Cursor AI Code Assistant Promo",
+      "advertiser_id": "adv-cursor-02",
+      "ad_format": "banner",
+      "placement_id": "homepage_top_banner",
+      "start_at": "2026-10-01T00:00:00.000Z",
+      "end_at": "2026-11-01T00:00:00.000Z",
+      "timezone": "UTC",
+      "status": "active",
+      "destination_url": "https://cursor.sh",
+      "image_url": "/images/hero_openai_laptop_1791327071378.jpg",
+      "headline": "Supercharge Your Engineering with Cursor AI",
+      "description": "Build software faster with inline predictions and intelligent agents.",
+      "cta_label": "Download Free",
+      "alt_text": "Cursor AI Editor Banner",
+      "sponsored_label": "Sponsored",
+      "payment_status": "paid",
+      "agreed_price": 1200,
+      "created_at": "2026-09-28T10:00:00.000Z",
+      "updated_at": "2026-10-01T00:00:00.000Z"
+    },
+    {
+      "id": "camp-neon-scheduled",
+      "name": "Neon Serverless Postgres Special",
+      "advertiser_id": "adv-neon-01",
+      "ad_format": "banner",
+      "placement_id": "article_top_banner",
+      "start_at": "2026-10-15T00:00:00.000Z",
+      "end_at": "2026-11-15T00:00:00.000Z",
+      "timezone": "UTC",
+      "status": "active",
+      "destination_url": "https://neon.tech",
+      "image_url": "/images/article_cloud_servers_1791327093975.jpg",
+      "headline": "Instant Postgres Databases on AWS and Azure",
+      "description": "Zero maintenance, automated branching, and autoscaling to zero.",
+      "cta_label": "Start Free",
+      "alt_text": "Neon Cloud Database",
+      "sponsored_label": "Partner",
+      "payment_status": "paid",
+      "agreed_price": 950,
+      "created_at": "2026-10-02T11:00:00.000Z",
+      "updated_at": "2026-10-18T06:17:57.481Z"
+    },
+    {
+      "id": "camp-supabase-paused",
+      "name": "Supabase Vector Embeddings Spotlight",
+      "advertiser_id": "adv-supabase-03",
+      "ad_format": "banner",
+      "placement_id": "homepage_content_banner",
+      "start_at": "2026-10-05T00:00:00.000Z",
+      "end_at": "2026-11-05T00:00:00.000Z",
+      "timezone": "UTC",
+      "status": "paused",
+      "destination_url": "https://supabase.com",
+      "image_url": "/images/article_developer_tools_1791327083134.jpg",
+      "headline": "Store Vector Embeddings at Scale with Supabase",
+      "description": "PostgreSQL with pgvector for fast hybrid semantic search.",
+      "cta_label": "Explore Vectors",
+      "alt_text": "Supabase Vector Database",
+      "sponsored_label": "Sponsored",
+      "payment_status": "unpaid",
+      "agreed_price": 800,
+      "created_at": "2026-10-03T09:00:00.000Z",
+      "updated_at": "2026-10-06T14:00:00.000Z"
+    },
+    {
+      "id": "camp-neon-completed",
+      "name": "Summer Developer Tooling Showcase",
+      "advertiser_id": "adv-neon-01",
+      "ad_format": "banner",
+      "placement_id": "article_sidebar",
+      "start_at": "2026-08-01T00:00:00.000Z",
+      "end_at": "2026-09-01T00:00:00.000Z",
+      "timezone": "UTC",
+      "status": "completed",
+      "destination_url": "https://neon.tech",
+      "image_url": "/images/article_cloud_servers_1791327093975.jpg",
+      "headline": "Fast Cloud Database Deployments",
+      "description": "Spin up full database branches in under 1 second.",
+      "cta_label": "Learn More",
+      "alt_text": "Neon Postgres Showcase",
+      "sponsored_label": "Sponsored",
+      "payment_status": "paid",
+      "agreed_price": 1500,
+      "created_at": "2026-07-25T10:00:00.000Z",
+      "updated_at": "2026-09-01T00:00:00.000Z"
+    },
+    {
+      "id": "camp-cursor-draft",
+      "name": "Cursor Enterprise Security Whitepaper",
+      "advertiser_id": "adv-cursor-02",
+      "ad_format": "banner",
+      "placement_id": "article_in_content",
+      "start_at": "2026-10-20T00:00:00.000Z",
+      "end_at": "2026-11-20T00:00:00.000Z",
+      "timezone": "UTC",
+      "status": "draft",
+      "destination_url": "https://cursor.sh/security",
+      "image_url": "/images/article_cybersecurity_1791327104374.jpg",
+      "headline": "Zero-Retention Privacy for AI Engineering",
+      "description": "SOC 2 Type II certified AI development environment.",
+      "cta_label": "Read Whitepaper",
+      "alt_text": "Cursor Security",
+      "sponsored_label": "Sponsored",
+      "payment_status": "unpaid",
+      "created_at": "2026-10-07T12:00:00.000Z",
+      "updated_at": "2026-10-07T12:00:00.000Z"
+    },
+    {
+      "id": "camp-supabase-pending",
+      "name": "Supabase Realtime Multiplayer Engine",
+      "advertiser_id": "adv-supabase-03",
+      "ad_format": "banner",
+      "placement_id": "category_top_banner",
+      "start_at": "2026-10-18T00:00:00.000Z",
+      "end_at": "2026-11-18T00:00:00.000Z",
+      "timezone": "UTC",
+      "status": "pending_approval",
+      "destination_url": "https://supabase.com/realtime",
+      "image_url": "/images/article_ai_robot_1791327113943.jpg",
+      "headline": "Multiplayer WebSockets at Global Scale",
+      "description": "Broadcast and Presence with low-latency global clusters.",
+      "cta_label": "Try Realtime",
+      "alt_text": "Supabase Realtime",
+      "sponsored_label": "Partner",
+      "payment_status": "unpaid",
+      "created_at": "2026-10-08T09:00:00.000Z",
+      "updated_at": "2026-10-08T09:00:00.000Z"
+    },
+    {
+      "id": "camp-popup-neon-promo",
+      "name": "Neon Developer Cloud Launch Promo",
+      "advertiser_id": "adv-neon-01",
+      "ad_format": "popup",
+      "placement_id": "global_popup",
+      "start_at": "2026-10-01T00:00:00.000Z",
+      "end_at": "2026-12-31T00:00:00.000Z",
+      "timezone": "UTC",
+      "status": "active",
+      "destination_url": "https://neon.tech",
+      "image_url": "/images/article_cloud_servers_1791327093975.jpg",
+      "headline": "Ship Faster with Serverless PostgreSQL",
+      "description": "Instant database branches for every PR, bottomless storage, and autoscaling down to zero. Claim $100 in developer credits.",
+      "cta_label": "Start Building Free",
+      "alt_text": "Neon Serverless Cloud Postgres",
+      "sponsored_label": "Featured Partner",
+      "payment_status": "paid",
+      "agreed_price": 2500,
+      "popup_delay_seconds": 3,
+      "popup_scroll_threshold": 0,
+      "popup_frequency_cap_hours": 12,
+      "popup_allow_mobile": true,
+      "created_at": "2026-10-10T10:00:00.000Z",
+      "updated_at": "2026-10-18T00:00:00.000Z"
+    }
+  ],
+  "ad_assets": [],
+  "ad_events": [
+    {
+      "id": "evt-1792304658697-8824",
+      "campaign_id": "camp-cursor-active",
+      "placement_id": "homepage_top_banner",
+      "event_type": "impression",
+      "timestamp": "2026-10-18T06:24:18.697Z",
+      "page_path": "/",
+      "device_type": "mobile"
+    },
+    {
+      "id": "evt-1792306982395-4430",
+      "campaign_id": "camp-popup-neon-promo",
+      "placement_id": "global_popup",
+      "event_type": "click",
+      "timestamp": "2026-10-18T07:03:02.395Z",
+      "page_path": "/"
+    },
+    {
+      "id": "evt-1792317887902-8879",
+      "campaign_id": "camp-popup-neon-promo",
+      "placement_id": "global_popup",
+      "event_type": "impression",
+      "timestamp": "2026-10-18T10:04:47.902Z",
+      "page_path": "/"
+    },
+    {
+      "id": "evt-1792317975165-9764",
+      "campaign_id": "camp-popup-neon-promo",
+      "placement_id": "global_popup",
+      "event_type": "impression",
+      "timestamp": "2026-10-18T10:06:15.165Z",
+      "page_path": "/"
+    },
+    {
+      "id": "evt-1792319381237-1485",
+      "campaign_id": "camp-popup-neon-promo",
+      "placement_id": "global_popup",
+      "event_type": "impression",
+      "timestamp": "2026-10-18T10:29:41.237Z",
+      "page_path": "/"
+    },
+    {
+      "id": "evt-1792319487936-5285",
+      "campaign_id": "camp-cursor-active",
+      "placement_id": "homepage_top_banner",
+      "event_type": "impression",
+      "timestamp": "2026-10-18T10:31:27.936Z",
+      "page_path": "/",
+      "device_type": "tablet"
+    },
+    {
+      "id": "evt-1792319489712-9239",
+      "campaign_id": "camp-popup-neon-promo",
+      "placement_id": "global_popup",
+      "event_type": "impression",
+      "timestamp": "2026-10-18T10:31:29.712Z",
+      "page_path": "/"
+    },
+    {
+      "id": "evt-1792319660218-4592",
+      "campaign_id": "camp-cursor-active",
+      "placement_id": "homepage_top_banner",
+      "event_type": "impression",
+      "timestamp": "2026-10-18T10:34:20.218Z",
+      "page_path": "/",
+      "device_type": "tablet"
+    },
+    {
+      "id": "evt-1792319662899-210",
+      "campaign_id": "camp-popup-neon-promo",
+      "placement_id": "global_popup",
+      "event_type": "impression",
+      "timestamp": "2026-10-18T10:34:22.899Z",
+      "page_path": "/"
+    },
+    {
+      "id": "evt-1792319738480-1310",
+      "campaign_id": "camp-popup-neon-promo",
+      "placement_id": "global_popup",
+      "event_type": "impression",
+      "timestamp": "2026-10-18T10:35:38.480Z",
+      "page_path": "/"
+    },
+    {
+      "id": "evt-1792319742727-314",
+      "campaign_id": "camp-popup-neon-promo",
+      "placement_id": "global_popup",
+      "event_type": "impression",
+      "timestamp": "2026-10-18T10:35:42.727Z",
+      "page_path": "/"
+    },
+    {
+      "id": "evt-1792319841053-9986",
+      "campaign_id": "camp-cursor-active",
+      "placement_id": "homepage_top_banner",
+      "event_type": "impression",
+      "timestamp": "2026-10-18T10:37:21.053Z",
+      "page_path": "/",
+      "device_type": "tablet"
+    },
+    {
+      "id": "evt-1792320087767-665",
+      "campaign_id": "camp-popup-neon-promo",
+      "placement_id": "global_popup",
+      "event_type": "impression",
+      "timestamp": "2026-10-18T10:41:27.767Z",
+      "page_path": "/"
+    },
+    {
+      "id": "evt-1792320774423-1490",
+      "campaign_id": "camp-cursor-active",
+      "placement_id": "homepage_top_banner",
+      "event_type": "impression",
+      "timestamp": "2026-10-18T10:52:54.423Z",
+      "page_path": "/",
+      "device_type": "tablet"
+    },
+    {
+      "id": "evt-1792321373757-8525",
+      "campaign_id": "camp-popup-neon-promo",
+      "placement_id": "global_popup",
+      "event_type": "impression",
+      "timestamp": "2026-10-18T11:02:53.756Z",
+      "page_path": "/"
+    },
+    {
+      "id": "evt-1792322287806-4004",
+      "campaign_id": "camp-popup-neon-promo",
+      "placement_id": "global_popup",
+      "event_type": "impression",
+      "timestamp": "2026-10-18T11:18:07.806Z",
+      "page_path": "/"
+    },
+    {
+      "id": "evt-1792322749328-6926",
+      "campaign_id": "camp-popup-neon-promo",
+      "placement_id": "global_popup",
+      "event_type": "impression",
+      "timestamp": "2026-10-18T11:25:49.328Z",
+      "page_path": "/"
+    },
+    {
+      "id": "evt-1792323285161-9238",
+      "campaign_id": "camp-popup-neon-promo",
+      "placement_id": "global_popup",
+      "event_type": "impression",
+      "timestamp": "2026-10-18T11:34:45.161Z",
+      "page_path": "/"
+    }
+  ],
+  "ads_settings": {
+    "ads_enabled_globally": true,
+    "require_approval_to_serve": false,
+    "require_payment_to_serve": false,
+    "default_grace_period_days": 7,
+    "default_popup_delay_seconds": 5,
+    "default_popup_frequency_cap_hours": 24,
+    "default_cleanup_retry_limit": 5,
+    "placements_enabled": {
+      "homepage_top_banner": true,
+      "homepage_content_banner": true,
+      "homepage_sponsored_carousel": true,
+      "article_top_banner": true,
+      "article_sidebar": true,
+      "article_in_content": true,
+      "article_end_content": true,
+      "category_top_banner": true,
+      "global_popup": true
+    },
+    "updated_at": "2026-10-18T06:17:56.056Z"
+  }
 }

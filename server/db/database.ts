@@ -10,11 +10,38 @@ import {
   NewsletterSubscriberEntity,
   EnrichedArticle,
   ArticleResearchEntity,
+  AdvertiserEntity,
+  AdCampaignEntity,
+  AdAssetEntity,
+  AdEventEntity,
+  AdsSettingsEntity,
 } from './schema.js';
 import { getInitialSeedData } from './seed.js';
 
 const DATA_DIR = path.resolve(process.cwd(), 'server/data');
 const DB_FILE = path.join(DATA_DIR, 'blog_relational.json');
+
+const DEFAULT_ADS_SETTINGS: AdsSettingsEntity = {
+  ads_enabled_globally: true,
+  require_approval_to_serve: false,
+  require_payment_to_serve: false,
+  default_grace_period_days: 7,
+  default_popup_delay_seconds: 5,
+  default_popup_frequency_cap_hours: 24,
+  default_cleanup_retry_limit: 5,
+  placements_enabled: {
+    homepage_top_banner: true,
+    homepage_content_banner: true,
+    homepage_sponsored_carousel: true,
+    article_top_banner: true,
+    article_sidebar: true,
+    article_in_content: true,
+    article_end_content: true,
+    category_top_banner: true,
+    global_popup: true,
+  },
+  updated_at: new Date().toISOString(),
+};
 
 export class RelationalDatabase {
   private data: RelationalDatabaseSchema;
@@ -38,6 +65,17 @@ export class RelationalDatabase {
         const parsed = JSON.parse(raw);
         if (parsed.users && parsed.categories && parsed.articles) {
           parsed.researches = parsed.researches || [];
+          if (!parsed.advertisers || parsed.advertisers.length === 0) {
+            const seed = getInitialSeedData();
+            parsed.advertisers = seed.advertisers || [];
+            parsed.ad_campaigns = seed.ad_campaigns || [];
+            this.save(parsed);
+          } else {
+            parsed.ad_campaigns = parsed.ad_campaigns || [];
+          }
+          parsed.ad_assets = parsed.ad_assets || [];
+          parsed.ad_events = parsed.ad_events || [];
+          parsed.ads_settings = parsed.ads_settings || DEFAULT_ADS_SETTINGS;
           return parsed;
         }
       } catch (err) {
@@ -46,6 +84,11 @@ export class RelationalDatabase {
     }
 
     const seed = getInitialSeedData();
+    seed.advertisers = seed.advertisers || [];
+    seed.ad_campaigns = seed.ad_campaigns || [];
+    seed.ad_assets = [];
+    seed.ad_events = [];
+    seed.ads_settings = DEFAULT_ADS_SETTINGS;
     this.save(seed);
     return seed;
   }
@@ -81,10 +124,23 @@ export class RelationalDatabase {
 
     const tags = this.data.tags.filter((t) => tagIds.includes(t.id));
 
-    // Calculate approximate read time
-    const wordCount = (article.content || '').split(/\s+/).length + (article.title || '').split(/\s+/).length;
-    const minutes = Math.max(1, Math.ceil(wordCount / 200));
-    const read_time = `${minutes} min read`;
+    // Calculate approximate read time (taking blocks and explicit read_time into account)
+    let read_time = article.read_time;
+    if (!read_time) {
+      let blockText = '';
+      if (article.blocks && Array.isArray(article.blocks)) {
+        for (const b of article.blocks) {
+          if (b.text) blockText += ' ' + b.text;
+          if (b.code) blockText += ' ' + b.code;
+          if (b.caption) blockText += ' ' + b.caption;
+          if (Array.isArray(b.items)) blockText += ' ' + b.items.join(' ');
+        }
+      }
+      const combined = `${article.title || ''} ${article.content || ''} ${blockText}`.trim();
+      const words = combined.replace(/[#*`_~>\-[\]()!]/g, ' ').split(/\s+/).filter(Boolean);
+      const minutes = Math.max(1, Math.round(words.length / 200));
+      read_time = `${minutes} min read`;
+    }
 
     return {
       ...article,
@@ -283,6 +339,7 @@ export class RelationalDatabase {
     author_id: string;
     status: 'draft' | 'published';
     is_featured?: boolean;
+    read_time?: string;
     seo_title?: string;
     seo_description?: string;
     tags?: string[];
@@ -333,6 +390,7 @@ export class RelationalDatabase {
       status: data.status,
       is_featured: Boolean(data.is_featured),
       views: 0,
+      read_time: data.read_time,
       seo_title: data.seo_title?.trim() || undefined,
       seo_description: data.seo_description?.trim() || undefined,
       published_at: isPublished ? now : undefined,
@@ -647,6 +705,717 @@ export class RelationalDatabase {
       return true;
     }
     return false;
+  }
+
+  // ==========================================
+  // --- ADVERTISERS CRUD ---
+  // ==========================================
+
+  getAdvertisers(params?: { search?: string; includeArchived?: boolean }): AdvertiserEntity[] {
+    this.data.advertisers = this.data.advertisers || [];
+    let list = [...this.data.advertisers];
+
+    if (!params?.includeArchived) {
+      list = list.filter((a) => !a.is_archived);
+    }
+
+    if (params?.search) {
+      const q = params.search.toLowerCase().trim();
+      list = list.filter(
+        (a) =>
+          a.name.toLowerCase().includes(q) ||
+          a.contact_name.toLowerCase().includes(q) ||
+          a.email.toLowerCase().includes(q) ||
+          (a.website_url && a.website_url.toLowerCase().includes(q))
+      );
+    }
+
+    return list.sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+  }
+
+  getAdvertiserById(id: string): AdvertiserEntity | undefined {
+    this.data.advertisers = this.data.advertisers || [];
+    return this.data.advertisers.find((a) => a.id === id);
+  }
+
+  createAdvertiser(data: {
+    name: string;
+    contact_name: string;
+    email: string;
+    phone?: string;
+    website_url?: string;
+    description?: string;
+    internal_notes?: string;
+  }): AdvertiserEntity {
+    this.data.advertisers = this.data.advertisers || [];
+    const now = new Date().toISOString();
+    const newAdvertiser: AdvertiserEntity = {
+      id: `adv-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      name: data.name.trim(),
+      contact_name: data.contact_name.trim(),
+      email: data.email.trim().toLowerCase(),
+      phone: data.phone?.trim() || undefined,
+      website_url: data.website_url?.trim() || undefined,
+      description: data.description?.trim() || undefined,
+      internal_notes: data.internal_notes?.trim() || undefined,
+      is_archived: false,
+      created_at: now,
+      updated_at: now,
+    };
+
+    this.data.advertisers.unshift(newAdvertiser);
+    this.save(this.data);
+    return newAdvertiser;
+  }
+
+  updateAdvertiser(id: string, updates: Partial<AdvertiserEntity>): AdvertiserEntity | undefined {
+    this.data.advertisers = this.data.advertisers || [];
+    const index = this.data.advertisers.findIndex((a) => a.id === id);
+    if (index === -1) return undefined;
+
+    const existing = this.data.advertisers[index];
+    const updated: AdvertiserEntity = {
+      ...existing,
+      ...updates,
+      id: existing.id,
+      created_at: existing.created_at,
+      updated_at: new Date().toISOString(),
+    };
+
+    this.data.advertisers[index] = updated;
+    this.save(this.data);
+    return updated;
+  }
+
+  archiveAdvertiser(id: string, isArchived = true): AdvertiserEntity | undefined {
+    return this.updateAdvertiser(id, { is_archived: isArchived });
+  }
+
+  deleteAdvertiser(id: string): boolean {
+    this.data.advertisers = this.data.advertisers || [];
+    const index = this.data.advertisers.findIndex((a) => a.id === id);
+    if (index === -1) return false;
+
+    this.data.advertisers.splice(index, 1);
+
+    // Completely delete all campaigns belonging to this advertiser so their ads stop showing entirely
+    if (this.data.ad_campaigns) {
+      const deletedCampaignIds = this.data.ad_campaigns
+        .filter((c) => c.advertiser_id === id)
+        .map((c) => c.id);
+
+      this.data.ad_campaigns = this.data.ad_campaigns.filter((c) => c.advertiser_id !== id);
+
+      if (this.data.ad_events) {
+        this.data.ad_events = this.data.ad_events.filter((e) => !deletedCampaignIds.includes(e.campaign_id));
+      }
+      if (this.data.ad_assets) {
+        this.data.ad_assets = this.data.ad_assets.filter((a) => !deletedCampaignIds.includes(a.campaign_id));
+      }
+    }
+
+    this.save(this.data);
+    return true;
+  }
+
+  // ==========================================
+  // --- AD CAMPAIGNS CRUD & SERVING ---
+  // ==========================================
+
+  getCampaigns(params?: {
+    advertiserId?: string;
+    placementId?: string;
+    status?: string;
+    search?: string;
+  }): AdCampaignEntity[] {
+    this.data.ad_campaigns = this.data.ad_campaigns || [];
+    let list = [...this.data.ad_campaigns];
+
+    if (params?.advertiserId) {
+      list = list.filter((c) => c.advertiser_id === params.advertiserId);
+    }
+
+    if (params?.placementId) {
+      list = list.filter((c) => c.placement_id === params.placementId);
+    }
+
+    if (params?.status && params.status !== 'all') {
+      list = list.filter((c) => c.status === params.status);
+    }
+
+    if (params?.search) {
+      const q = params.search.toLowerCase().trim();
+      list = list.filter(
+        (c) =>
+          c.name.toLowerCase().includes(q) ||
+          (c.headline && c.headline.toLowerCase().includes(q)) ||
+          (c.destination_url && c.destination_url.toLowerCase().includes(q))
+      );
+    }
+
+    return list.sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+  }
+
+  getCampaignById(id: string): AdCampaignEntity | undefined {
+    this.data.ad_campaigns = this.data.ad_campaigns || [];
+    return this.data.ad_campaigns.find((c) => c.id === id);
+  }
+
+  createCampaign(data: Omit<AdCampaignEntity, 'id' | 'created_at' | 'updated_at'>): AdCampaignEntity {
+    this.data.ad_campaigns = this.data.ad_campaigns || [];
+    const now = new Date().toISOString();
+    const newCampaign: AdCampaignEntity = {
+      ...data,
+      id: `camp-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      created_at: now,
+      updated_at: now,
+    };
+
+    this.data.ad_campaigns.unshift(newCampaign);
+
+    // If campaign has an image creative and public ID, register it as an exclusive ad asset
+    if (newCampaign.cloudinary_public_id && newCampaign.image_url) {
+      this.registerAdAsset({
+        campaign_id: newCampaign.id,
+        cloudinary_public_id: newCampaign.cloudinary_public_id,
+        secure_url: newCampaign.image_url,
+        resource_type: 'image',
+        is_exclusive: true,
+      });
+    }
+
+    if (newCampaign.mobile_cloudinary_public_id && newCampaign.mobile_image_url) {
+      this.registerAdAsset({
+        campaign_id: newCampaign.id,
+        cloudinary_public_id: newCampaign.mobile_cloudinary_public_id,
+        secure_url: newCampaign.mobile_image_url,
+        resource_type: 'image',
+        is_exclusive: true,
+      });
+    }
+
+    this.save(this.data);
+    return newCampaign;
+  }
+
+  updateCampaign(id: string, updates: Partial<AdCampaignEntity>): AdCampaignEntity | undefined {
+    this.data.ad_campaigns = this.data.ad_campaigns || [];
+    const index = this.data.ad_campaigns.findIndex((c) => c.id === id);
+    if (index === -1) return undefined;
+
+    const existing = this.data.ad_campaigns[index];
+    const updated: AdCampaignEntity = {
+      ...existing,
+      ...updates,
+      id: existing.id,
+      created_at: existing.created_at,
+      updated_at: new Date().toISOString(),
+    };
+
+    // If creative was replaced, track new asset
+    if (updates.cloudinary_public_id && updates.cloudinary_public_id !== existing.cloudinary_public_id) {
+      this.registerAdAsset({
+        campaign_id: updated.id,
+        cloudinary_public_id: updates.cloudinary_public_id,
+        secure_url: updates.image_url || existing.image_url,
+        resource_type: 'image',
+        is_exclusive: true,
+      });
+    }
+
+    if (updates.mobile_cloudinary_public_id && updates.mobile_cloudinary_public_id !== existing.mobile_cloudinary_public_id) {
+      this.registerAdAsset({
+        campaign_id: updated.id,
+        cloudinary_public_id: updates.mobile_cloudinary_public_id,
+        secure_url: updates.mobile_image_url || existing.mobile_image_url || '',
+        resource_type: 'image',
+        is_exclusive: true,
+      });
+    }
+
+    this.data.ad_campaigns[index] = updated;
+    this.save(this.data);
+    return updated;
+  }
+
+  duplicateCampaign(id: string): AdCampaignEntity | undefined {
+    const original = this.getCampaignById(id);
+    if (!original) return undefined;
+
+    const now = new Date().toISOString();
+    const duplicated: AdCampaignEntity = {
+      ...original,
+      id: `camp-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      name: `${original.name} (Copy)`,
+      status: 'draft', // MUST always be draft on duplicate
+      payment_status: 'unpaid',
+      payment_date: undefined,
+      payment_reference: undefined,
+      payment_notes: undefined,
+      created_at: now,
+      updated_at: now,
+    };
+
+    this.data.ad_campaigns = this.data.ad_campaigns || [];
+    this.data.ad_campaigns.unshift(duplicated);
+    this.save(this.data);
+    return duplicated;
+  }
+
+  deleteCampaign(id: string): boolean {
+    this.data.ad_campaigns = this.data.ad_campaigns || [];
+    const targetId = String(id || '').trim();
+
+    // Filter out campaigns matching id or cloudinary public ids
+    this.data.ad_campaigns = this.data.ad_campaigns.filter((c) => {
+      return c.id !== targetId &&
+             c.cloudinary_public_id !== targetId &&
+             c.mobile_cloudinary_public_id !== targetId;
+    });
+
+    // Completely purge all ad_events (impressions, clicks) associated with this deleted ad
+    if (this.data.ad_events) {
+      this.data.ad_events = this.data.ad_events.filter((e) => e.campaign_id !== targetId);
+    }
+
+    // Completely purge all ad_assets associated with this deleted ad
+    if (this.data.ad_assets) {
+      this.data.ad_assets = this.data.ad_assets.filter((a) => a.campaign_id !== targetId);
+    }
+
+    // Always save state to disk immediately
+    this.save(this.data);
+    return true;
+  }
+
+  /**
+   * Evaluates active, scheduled, and expired campaigns against current time.
+   * Immediately updates statuses that have crossed boundaries.
+   */
+  syncCampaignSchedules(): { activated: number; expired: number } {
+    this.data.ad_campaigns = this.data.ad_campaigns || [];
+    const nowTime = new Date().getTime();
+    let activated = 0;
+    let expired = 0;
+
+    for (const campaign of this.data.ad_campaigns) {
+      const startTime = new Date(campaign.start_at).getTime();
+      const endTime = new Date(campaign.end_at).getTime();
+
+      // Scheduled -> Active if start time reached
+      if (campaign.status === 'scheduled' && nowTime >= startTime && nowTime < endTime) {
+        campaign.status = 'active';
+        campaign.updated_at = new Date().toISOString();
+        activated++;
+      }
+
+      // Active or Scheduled -> Expired if end time passed
+      if ((campaign.status === 'active' || campaign.status === 'scheduled') && nowTime >= endTime) {
+        campaign.status = 'expired';
+        campaign.updated_at = new Date().toISOString();
+        expired++;
+
+        // Schedule its exclusive ad assets for cleanup after grace period
+        this.scheduleAssetsForCampaign(campaign.id, campaign.end_at);
+      }
+    }
+
+    if (activated > 0 || expired > 0) {
+      this.save(this.data);
+    }
+
+    return { activated, expired };
+  }
+
+  /**
+   * Core Ad Serving Rule: returns eligible campaigns for a placement right now
+   */
+  getEligibleAdsForPlacement(placementId: string, categorySlug?: string): AdCampaignEntity[] {
+    const settings = this.getAdsSettings();
+    if (!settings.ads_enabled_globally) return [];
+    if (!settings.placements_enabled[placementId]) return [];
+
+    // Ensure schedules are up to date
+    this.syncCampaignSchedules();
+
+    const nowTime = new Date().getTime();
+
+    return (this.data.ad_campaigns || []).filter((c) => {
+      if (c.placement_id !== placementId) return false;
+      if (c.status !== 'active') return false;
+
+      // Start & End date check (cannot appear prematurely or after expiration)
+      const startTime = new Date(c.start_at).getTime();
+      const endTime = new Date(c.end_at).getTime();
+      if (nowTime < startTime || nowTime >= endTime) return false;
+
+      // Payment requirement check
+      if (settings.require_payment_to_serve && c.payment_status !== 'paid') {
+        return false;
+      }
+
+      // Category targeting check
+      if (c.targeting_categories && c.targeting_categories.length > 0 && categorySlug) {
+        const matches = c.targeting_categories.some(
+          (cat) => cat.toLowerCase() === categorySlug.toLowerCase()
+        );
+        if (!matches) return false;
+      }
+
+      // Format-specific creative validation
+      if (c.ad_format === 'carousel') {
+        return Boolean(c.carousel_items && c.carousel_items.length > 0);
+      }
+
+      return Boolean(c.image_url && c.destination_url);
+    });
+  }
+
+  // ==========================================
+  // --- AD ASSETS & SAFE CLEANUP MANAGEMENT ---
+  // ==========================================
+
+  getAdAssets(params?: { campaignId?: string; cleanupStatus?: string }): AdAssetEntity[] {
+    this.data.ad_assets = this.data.ad_assets || [];
+    let list = [...this.data.ad_assets];
+
+    if (params?.campaignId) {
+      list = list.filter((a) => a.campaign_id === params.campaignId);
+    }
+
+    if (params?.cleanupStatus && params.cleanupStatus !== 'all') {
+      list = list.filter((a) => a.cleanup_status === params.cleanupStatus);
+    }
+
+    return list.sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+  }
+
+  getAdAssetById(id: string): AdAssetEntity | undefined {
+    this.data.ad_assets = this.data.ad_assets || [];
+    return this.data.ad_assets.find((a) => a.id === id);
+  }
+
+  getAdAssetByPublicId(publicId: string): AdAssetEntity | undefined {
+    this.data.ad_assets = this.data.ad_assets || [];
+    return this.data.ad_assets.find((a) => a.cloudinary_public_id === publicId);
+  }
+
+  registerAdAsset(data: {
+    campaign_id: string;
+    cloudinary_public_id: string;
+    secure_url: string;
+    resource_type?: string;
+    format?: string;
+    bytes?: number;
+    width?: number;
+    height?: number;
+    is_exclusive?: boolean;
+  }): AdAssetEntity {
+    this.data.ad_assets = this.data.ad_assets || [];
+
+    // Avoid duplicate records for identical public ID in same campaign
+    const existing = this.data.ad_assets.find(
+      (a) => a.cloudinary_public_id === data.cloudinary_public_id && a.campaign_id === data.campaign_id
+    );
+    if (existing) {
+      return existing;
+    }
+
+    const now = new Date().toISOString();
+    const newAsset: AdAssetEntity = {
+      id: `asset-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      campaign_id: data.campaign_id,
+      cloudinary_public_id: data.cloudinary_public_id,
+      secure_url: data.secure_url,
+      resource_type: data.resource_type || 'image',
+      format: data.format,
+      bytes: data.bytes,
+      width: data.width,
+      height: data.height,
+      is_exclusive: data.is_exclusive !== undefined ? data.is_exclusive : true,
+      cleanup_status: 'not_eligible',
+      attempt_count: 0,
+      created_at: now,
+      updated_at: now,
+    };
+
+    this.data.ad_assets.unshift(newAsset);
+    this.save(this.data);
+    return newAsset;
+  }
+
+  updateAdAsset(id: string, updates: Partial<AdAssetEntity>): AdAssetEntity | undefined {
+    this.data.ad_assets = this.data.ad_assets || [];
+    const index = this.data.ad_assets.findIndex((a) => a.id === id);
+    if (index === -1) return undefined;
+
+    const existing = this.data.ad_assets[index];
+    const updated: AdAssetEntity = {
+      ...existing,
+      ...updates,
+      id: existing.id,
+      created_at: existing.created_at,
+      updated_at: new Date().toISOString(),
+    };
+
+    this.data.ad_assets[index] = updated;
+    this.save(this.data);
+    return updated;
+  }
+
+  /**
+   * Schedules assets for an expired campaign with configured grace period
+   */
+  scheduleAssetsForCampaign(campaignId: string, campaignEndIso: string): void {
+    const settings = this.getAdsSettings();
+    const graceDays = settings.default_grace_period_days || 7;
+    const endMs = new Date(campaignEndIso).getTime();
+    const deletionTimeMs = endMs + graceDays * 24 * 60 * 60 * 1000;
+    const scheduledDeletionAt = new Date(deletionTimeMs).toISOString();
+
+    this.data.ad_assets = this.data.ad_assets || [];
+    for (const asset of this.data.ad_assets) {
+      if (asset.campaign_id === campaignId && asset.cleanup_status === 'not_eligible') {
+        // Only schedule if exclusively owned
+        if (asset.is_exclusive) {
+          asset.cleanup_status = 'scheduled';
+          asset.scheduled_deletion_at = scheduledDeletionAt;
+          asset.updated_at = new Date().toISOString();
+        } else {
+          asset.cleanup_status = 'manual_review';
+          asset.last_error = 'Asset is not marked as exclusively owned by advertising system.';
+        }
+      }
+    }
+  }
+
+  /**
+   * Critical Requirement: Verifies whether an asset is referenced by articles,
+   * active campaigns, other assets, or site settings before deletion.
+   */
+  checkAssetReferences(publicId: string, currentCampaignId?: string): {
+    isReferenced: boolean;
+    referencedIn: string[];
+  } {
+    const referencedIn: string[] = [];
+
+    // 1. Check Articles (featured_image or content blocks)
+    for (const article of this.data.articles || []) {
+      if (article.featured_image && article.featured_image.includes(publicId)) {
+        referencedIn.push(`Article: "${article.title}" (featured image)`);
+      }
+      if (article.content && article.content.includes(publicId)) {
+        referencedIn.push(`Article: "${article.title}" (in body text)`);
+      }
+    }
+
+    // 2. Check Other Active or Scheduled Campaigns
+    for (const camp of this.data.ad_campaigns || []) {
+      if (camp.id === currentCampaignId) continue;
+      if (['active', 'scheduled', 'paused'].includes(camp.status)) {
+        if (camp.cloudinary_public_id === publicId || (camp.image_url && camp.image_url.includes(publicId))) {
+          referencedIn.push(`Campaign: "${camp.name}" (desktop creative)`);
+        }
+        if (camp.mobile_cloudinary_public_id === publicId || (camp.mobile_image_url && camp.mobile_image_url.includes(publicId))) {
+          referencedIn.push(`Campaign: "${camp.name}" (mobile creative)`);
+        }
+      }
+    }
+
+    return {
+      isReferenced: referencedIn.length > 0,
+      referencedIn,
+    };
+  }
+
+  // ==========================================
+  // --- AD ANALYTICS & EVENT LOGGING ---
+  // ==========================================
+
+  recordAdEvent(data: {
+    campaign_id: string;
+    placement_id: string;
+    event_type: 'impression' | 'click';
+    session_id?: string;
+    page_path?: string;
+    device_type?: 'desktop' | 'tablet' | 'mobile';
+    referrer?: string;
+  }): AdEventEntity {
+    this.data.ad_events = this.data.ad_events || [];
+
+    const now = new Date().toISOString();
+    const event: AdEventEntity = {
+      id: `evt-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+      campaign_id: data.campaign_id,
+      placement_id: data.placement_id,
+      event_type: data.event_type,
+      timestamp: now,
+      session_id: data.session_id,
+      page_path: data.page_path,
+      device_type: data.device_type,
+      referrer: data.referrer,
+    };
+
+    this.data.ad_events.push(event);
+
+    // Keep events array bounded to last 50,000 to prevent unbounded disk growth
+    if (this.data.ad_events.length > 50000) {
+      this.data.ad_events = this.data.ad_events.slice(-50000);
+    }
+
+    this.save(this.data);
+    return event;
+  }
+
+  getAdAnalyticsSummary(params?: {
+    campaignId?: string;
+    placementId?: string;
+    advertiserId?: string;
+    days?: number;
+  }): {
+    total_impressions: number;
+    total_clicks: number;
+    ctr: number;
+    events_by_placement: Record<string, { impressions: number; clicks: number; ctr: number }>;
+    events_by_campaign: Record<string, { impressions: number; clicks: number; ctr: number; name: string }>;
+    recent_daily_breakdown: Array<{ date: string; impressions: number; clicks: number; ctr: number }>;
+  } {
+    this.data.ad_events = this.data.ad_events || [];
+    this.data.ad_campaigns = this.data.ad_campaigns || [];
+
+    // Only include events belonging to existing campaigns (exclude any deleted ads)
+    const existingCampaignIds = new Set(this.data.ad_campaigns.map((c) => c.id));
+    let events = this.data.ad_events.filter((e) => existingCampaignIds.has(e.campaign_id));
+
+    if (params?.days) {
+      const cutoff = new Date(Date.now() - params.days * 24 * 60 * 60 * 1000).toISOString();
+      events = events.filter((e) => e.timestamp >= cutoff);
+    }
+
+    if (params?.campaignId) {
+      events = events.filter((e) => e.campaign_id === params.campaignId);
+    }
+
+    if (params?.placementId) {
+      events = events.filter((e) => e.placement_id === params.placementId);
+    }
+
+    if (params?.advertiserId) {
+      const advertiserCampaignIds = this.data.ad_campaigns
+        .filter((c) => c.advertiser_id === params.advertiserId)
+        .map((c) => c.id);
+      events = events.filter((e) => advertiserCampaignIds.includes(e.campaign_id));
+    }
+
+    let totalImpressions = 0;
+    let totalClicks = 0;
+
+    const eventsByPlacement: Record<string, { impressions: number; clicks: number; ctr: number }> = {};
+    const eventsByCampaign: Record<string, { impressions: number; clicks: number; ctr: number; name: string }> = {};
+    const dailyMap: Record<string, { impressions: number; clicks: number }> = {};
+
+    for (const evt of events) {
+      const dateKey = evt.timestamp.split('T')[0];
+      if (!dailyMap[dateKey]) dailyMap[dateKey] = { impressions: 0, clicks: 0 };
+
+      // Placement group
+      if (!eventsByPlacement[evt.placement_id]) {
+        eventsByPlacement[evt.placement_id] = { impressions: 0, clicks: 0, ctr: 0 };
+      }
+
+      // Campaign group
+      if (!eventsByCampaign[evt.campaign_id]) {
+        const camp = this.getCampaignById(evt.campaign_id);
+        eventsByCampaign[evt.campaign_id] = {
+          impressions: 0,
+          clicks: 0,
+          ctr: 0,
+          name: camp?.name || evt.campaign_id,
+        };
+      }
+
+      if (evt.event_type === 'impression') {
+        totalImpressions++;
+        eventsByPlacement[evt.placement_id].impressions++;
+        eventsByCampaign[evt.campaign_id].impressions++;
+        dailyMap[dateKey].impressions++;
+      } else if (evt.event_type === 'click') {
+        totalClicks++;
+        eventsByPlacement[evt.placement_id].clicks++;
+        eventsByCampaign[evt.campaign_id].clicks++;
+        dailyMap[dateKey].clicks++;
+      }
+    }
+
+    // Compute CTR percentages
+    const overallCtr = totalImpressions > 0 ? (totalClicks / totalImpressions) * 100 : 0;
+
+    Object.keys(eventsByPlacement).forEach((p) => {
+      const item = eventsByPlacement[p];
+      item.ctr = item.impressions > 0 ? (item.clicks / item.impressions) * 100 : 0;
+    });
+
+    Object.keys(eventsByCampaign).forEach((c) => {
+      const item = eventsByCampaign[c];
+      item.ctr = item.impressions > 0 ? (item.clicks / item.impressions) * 100 : 0;
+    });
+
+    const recent_daily_breakdown = Object.keys(dailyMap)
+      .sort()
+      .map((date) => {
+        const item = dailyMap[date];
+        const ctr = item.impressions > 0 ? (item.clicks / item.impressions) * 100 : 0;
+        return {
+          date,
+          impressions: item.impressions,
+          clicks: item.clicks,
+          ctr: Number(ctr.toFixed(2)),
+        };
+      });
+
+    return {
+      total_impressions: totalImpressions,
+      total_clicks: totalClicks,
+      ctr: Number(overallCtr.toFixed(2)),
+      events_by_placement: eventsByPlacement,
+      events_by_campaign: eventsByCampaign,
+      recent_daily_breakdown,
+    };
+  }
+
+  // ==========================================
+  // --- ADS SYSTEM SETTINGS ---
+  // ==========================================
+
+  getAdsSettings(): AdsSettingsEntity {
+    if (!this.data.ads_settings) {
+      this.data.ads_settings = DEFAULT_ADS_SETTINGS;
+      this.save(this.data);
+    }
+    return this.data.ads_settings;
+  }
+
+  updateAdsSettings(updates: Partial<AdsSettingsEntity>): AdsSettingsEntity {
+    const current = this.getAdsSettings();
+    const updated: AdsSettingsEntity = {
+      ...current,
+      ...updates,
+      placements_enabled: {
+        ...current.placements_enabled,
+        ...(updates.placements_enabled || {}),
+      },
+      updated_at: new Date().toISOString(),
+    };
+
+    this.data.ads_settings = updated;
+    this.save(this.data);
+    return updated;
   }
 }
 

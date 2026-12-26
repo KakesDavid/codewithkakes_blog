@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import {
-  getFirestore,
+  initializeFirestore,
   doc,
   collection,
   getDoc,
@@ -26,10 +26,17 @@ import {
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { Article, Category, Tag, NewsletterSubscriber, DashboardStats, User } from '../types/blog';
+import { calculateReadingTime } from '../utils/readTime';
 
-// 1. Initialize Firebase App & Firestore with database ID
+// 1. Initialize Firebase App & Firestore with database ID and auto-detect long polling
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = initializeFirestore(
+  app,
+  {
+    experimentalAutoDetectLongPolling: true,
+  },
+  firebaseConfig.firestoreDatabaseId
+);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 
@@ -387,9 +394,16 @@ export async function getArticlesFromFirestore(params?: {
           updated_at: new Date().toISOString(),
         };
       }
+      const rawReadTime = (data as any).read_time;
+      const read_time =
+        rawReadTime && rawReadTime !== '5 min read'
+          ? rawReadTime
+          : calculateReadingTime(data.content, (data as any).blocks);
+
       return {
         id: d.id,
         ...data,
+        read_time,
         category,
       };
     });
@@ -411,7 +425,14 @@ export async function getArticleBySlugFromFirestore(slug: string): Promise<Artic
     const snap = await getDocs(q);
     if (!snap.empty) {
       const d = snap.docs[0];
-      return { id: d.id, ...(d.data() as Omit<Article, 'id'>) };
+      const data = d.data() as Omit<Article, 'id'>;
+      const rawReadTime = (data as any).read_time;
+      const read_time =
+        rawReadTime && rawReadTime !== '5 min read'
+          ? rawReadTime
+          : calculateReadingTime(data.content, (data as any).blocks);
+
+      return { id: d.id, ...data, read_time };
     }
     return undefined;
   } catch (error) {
@@ -458,6 +479,12 @@ export async function saveArticleToFirestore(
     };
   }
 
+  // Calculate actual reading time dynamically from content and blocks if not explicitly provided
+  const computedReadTime = calculateReadingTime(article.content, article.blocks);
+  const resolvedReadTime = article.read_time && article.read_time !== '5 min read'
+    ? article.read_time
+    : computedReadTime;
+
   const fullData: Record<string, any> = {
     title: article.title || 'Untitled Article',
     slug: article.slug || `article-${Date.now()}`,
@@ -477,7 +504,7 @@ export async function saveArticleToFirestore(
     status: article.status || 'draft',
     is_featured: Boolean(article.is_featured),
     views: article.views || 0,
-    read_time: article.read_time || '5 min read',
+    read_time: resolvedReadTime,
     seo_title: article.seo_title || article.title || '',
     seo_description: article.seo_description || article.excerpt || '',
     published_at: article.status === 'published' ? (article.published_at || now) : '',
@@ -619,15 +646,26 @@ export async function getAnalyticsStatsFromFirestore(): Promise<{
   }
 }
 
-export async function subscribeNewsletterToFirestore(email: string): Promise<void> {
+export async function subscribeNewsletterToFirestore(
+  email: string,
+  name?: string,
+  role?: string
+): Promise<void> {
   try {
     const subId = `sub-${email.replace(/[^a-zA-Z0-9]/g, '_')}`;
     const docRef = doc(db, 'subscribers', subId);
-    await setDoc(docRef, {
+    const subscriberData: Record<string, any> = {
       email,
       status: 'active',
       subscribed_at: new Date().toISOString(),
-    });
+    };
+    if (name?.trim()) {
+      subscriberData.name = name.trim();
+    }
+    if (role?.trim()) {
+      subscriberData.role = role.trim();
+    }
+    await setDoc(docRef, subscriberData);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, 'subscribers');
   }

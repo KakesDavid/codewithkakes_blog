@@ -3,6 +3,7 @@ import { ArrowLeft, Search as SearchIcon, Folder, BookOpen, AlertCircle } from '
 import { Article, Category } from '../types/blog';
 import { LatestArticleCardSkeleton } from './common/Skeletons';
 import { EmptyState } from './common/EmptyState';
+import { AdSlot } from './AdSlot';
 
 interface ArticleListViewProps {
   title: string;
@@ -68,6 +69,16 @@ export const ArticleListView: React.FC<ArticleListViewProps> = ({
           </button>
         )}
       </div>
+
+      {/* Category Banner Advertisement (Requirement 6) */}
+      {isCategoryPage && currentCategory && (
+        <AdSlot
+          type="top-banner"
+          placementId="category_top_banner"
+          categorySlug={currentCategory.slug}
+          className="my-1"
+        />
+      )}
 
       {/* 1. Loading Skeleton State */}
       {loading ? (

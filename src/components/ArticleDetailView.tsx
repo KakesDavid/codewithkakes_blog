@@ -3,6 +3,7 @@ import { ArrowLeft, Clock, Calendar, Bookmark, Share2, Check, Eye } from 'lucide
 import { Article } from '../types/blog';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { recordArticleViewWithConsent } from '../services/analytics';
+import { AdSlot } from './AdSlot';
 
 interface ArticleDetailViewProps {
   article: Article;
@@ -139,6 +140,13 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({
         </div>
       </div>
 
+      {/* Article Top Banner Advertisement */}
+      <AdSlot
+        type="article_top_banner"
+        categorySlug={article.category?.slug}
+        className="my-1"
+      />
+
       {/* Hero Image */}
       <div className="relative aspect-[16/9] w-full rounded-xl overflow-hidden shadow-xs bg-slate-100 dark:bg-neutral-900">
         <img
@@ -161,24 +169,36 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({
         <MarkdownRenderer content={article.content} blocks={article.blocks} />
       </div>
 
+      {/* Article End of Content Advertisement */}
+      <AdSlot
+        type="article_end_content"
+        categorySlug={article.category?.slug}
+        className="my-3"
+      />
+
       {/* Tags Section */}
-      {article.tags.length > 0 && (
+      {article.tags && Array.isArray(article.tags) && article.tags.length > 0 && (
         <div className="pt-6 border-t border-slate-100 dark:border-neutral-900 flex items-center gap-2 flex-wrap">
           <span className="text-xs font-semibold text-slate-500 dark:text-neutral-400">Tags:</span>
-          {article.tags.map((tag) => (
-            <button
-              key={tag.id}
-              onClick={() => onNavigate(`/search?q=${encodeURIComponent(tag.name)}`)}
-              className="text-xs px-2.5 py-1 rounded-md bg-slate-100 dark:bg-neutral-900 text-slate-700 dark:text-neutral-300 font-medium hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer"
-            >
-              #{tag.name}
-            </button>
-          ))}
+          {article.tags.map((tag: any, idx: number) => {
+            const tagName = typeof tag === 'string' ? tag : (tag?.name || String(tag || ''));
+            if (!tagName) return null;
+            const tagKey = typeof tag === 'object' && tag?.id ? `${tag.id}-${idx}` : `tag-${tagName}-${idx}`;
+            return (
+              <button
+                key={tagKey}
+                onClick={() => onNavigate(`/search?q=${encodeURIComponent(tagName)}`)}
+                className="text-xs px-2.5 py-1 rounded-md bg-slate-100 dark:bg-neutral-900 text-slate-700 dark:text-neutral-300 font-medium hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer"
+              >
+                #{tagName}
+              </button>
+            );
+          })}
         </div>
       )}
 
       {/* Up Next / Related Articles */}
-      {relatedArticles.length > 0 && (
+      {relatedArticles && Array.isArray(relatedArticles) && relatedArticles.length > 0 && (
         <div className="pt-8 border-t border-slate-100 dark:border-neutral-900 space-y-4">
           <div className="flex items-center gap-2">
             <span className="w-1.5 h-5 bg-red-600 rounded-full inline-block" />
@@ -188,9 +208,9 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
-            {relatedArticles.map((rel) => (
+            {relatedArticles.map((rel, idx) => (
               <div
-                key={rel.id}
+                key={rel.id ? `${rel.id}-${idx}` : `rel-${rel.slug || idx}`}
                 onClick={() => onNavigate(`/blog/${rel.slug}`)}
                 className="group cursor-pointer p-3.5 sm:p-4 rounded-xl border border-slate-200 dark:border-neutral-900 bg-white dark:bg-black hover:border-red-300 dark:hover:border-red-600 transition-colors flex gap-3"
               >

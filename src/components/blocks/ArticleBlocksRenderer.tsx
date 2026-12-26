@@ -28,22 +28,23 @@ export const ArticleBlocksRenderer: React.FC<ArticleBlocksRendererProps> = ({ co
 
   return (
     <div className="article-content-flow space-y-1 text-slate-700 dark:text-neutral-300 text-sm sm:text-base leading-relaxed break-words max-w-full overflow-hidden">
-      {resolvedBlocks.map((block) => {
+      {resolvedBlocks.map((block, idx) => {
+        const key = block.id ? `${block.id}-${idx}` : `blk-${block.type}-${idx}`;
         switch (block.type) {
           case 'paragraph':
-            return <ParagraphBlock key={block.id} block={block} />;
+            return <ParagraphBlock key={key} block={block} />;
           case 'heading':
-            return <HeadingBlock key={block.id} block={block} />;
+            return <HeadingBlock key={key} block={block} />;
           case 'image':
-            return <ImageBlock key={block.id} block={block} />;
+            return <ImageBlock key={key} block={block} />;
           case 'youtube':
-            return <YoutubeBlock key={block.id} block={block} />;
+            return <YoutubeBlock key={key} block={block} />;
           case 'code':
-            return <CodeBlock key={block.id} block={block} />;
+            return <CodeBlock key={key} block={block} />;
           case 'quote':
-            return <QuoteBlock key={block.id} block={block} />;
+            return <QuoteBlock key={key} block={block} />;
           case 'list':
-            return <ListBlock key={block.id} block={block} />;
+            return <ListBlock key={key} block={block} />;
           default:
             return null;
         }

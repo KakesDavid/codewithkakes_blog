@@ -11,12 +11,15 @@ import { CategorySection } from './components/CategorySection';
 import { TrendingSidebar } from './components/TrendingSidebar';
 import { NewsletterCard } from './components/NewsletterCard';
 import { AdSlot } from './components/AdSlot';
+import { AdModalPopup } from './components/AdModalPopup';
+import { SponsoredCarousel } from './components/SponsoredCarousel';
 import { ArticleDetailView } from './components/ArticleDetailView';
 import { ArticleListView } from './components/ArticleListView';
 import { SubscribeModal } from './components/SubscribeModal';
 import { AdminLogin } from './components/AdminLogin';
 import { AdminDashboard } from './components/AdminDashboard';
 import { Footer } from './components/Footer';
+import { NewsletterBanner } from './components/NewsletterBanner';
 import { SEO } from './components/SEO';
 import { useRouter } from './router/useRouter';
 import { api } from './services/api';
@@ -214,7 +217,7 @@ export default function App() {
         a.title.toLowerCase().includes(q) ||
         a.excerpt.toLowerCase().includes(q) ||
         a.category.name.toLowerCase().includes(q) ||
-        a.tags.some((t) => t.name.toLowerCase().includes(q))
+        (Array.isArray(a.tags) && a.tags.some((t: any) => (typeof t === 'string' ? t : t?.name || '').toLowerCase().includes(q)))
     );
   }, [searchQuery, articles]);
 
@@ -287,7 +290,7 @@ export default function App() {
         a.title.toLowerCase().includes(q) ||
         a.excerpt.toLowerCase().includes(q) ||
         a.category.name.toLowerCase().includes(q) ||
-        a.tags.some((t) => t.name.toLowerCase().includes(q)) ||
+        (Array.isArray(a.tags) && a.tags.some((t: any) => (typeof t === 'string' ? t : t?.name || '').toLowerCase().includes(q))) ||
         a.content.toLowerCase().includes(q)
     );
   }, [articles, searchPageQuery]);
@@ -517,6 +520,12 @@ export default function App() {
                         onViewAll={() => router.navigate('/search')}
                       />
 
+                      {/* Sponsored Product Carousel (Shows if active campaigns exist) */}
+                      <SponsoredCarousel placementId="homepage_sponsored_carousel" />
+
+                      {/* Homepage In-Feed Content Banner */}
+                      <AdSlot type="homepage_content_banner" />
+
                       {/* Explore by Category */}
                       <CategorySection
                         categories={categories}
@@ -547,6 +556,9 @@ export default function App() {
           )}
         </main>
 
+      {/* Become an Insider Newsletter Banner (Red theme with character graphic slot) */}
+      {!router.route.startsWith('admin') && <NewsletterBanner />}
+
       {/* 4. Global Footer */}
       <Footer
         categories={categories}
@@ -554,6 +566,9 @@ export default function App() {
         onOpenSubscribe={() => setIsSubscribeOpen(true)}
         onOpenCookieSettings={() => setIsCookieSettingsOpen(true)}
       />
+
+      {/* Global Image Popup Ad Modal (Triggered for visitors on public routes based on active campaigns & frequency caps) */}
+      {!router.route.startsWith('admin') && <AdModalPopup />}
 
       {/* Newsletter Subscription Modal */}
       <SubscribeModal

@@ -1,4 +1,6 @@
 export type AiContentType =
+  | 'Normal Article'
+  | 'Daily News / General'
   | 'Technology Explainer'
   | 'Tutorial'
   | 'How-To Guide'
@@ -11,10 +13,10 @@ export type AiContentType =
   | 'Developer Resource';
 
 export type AiTargetLength =
+  | '400–700 words'
+  | '300–500 words'
+  | '600–900 words'
   | '800–1,200 words'
-  | '1,200–1,800 words'
-  | '1,800–2,500 words'
-  | '2,500–3,500 words'
   | 'Custom';
 
 export type AiResearchDepth = 'Standard' | 'Deep';

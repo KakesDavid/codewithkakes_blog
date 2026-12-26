@@ -15,7 +15,7 @@ export const Footer: React.FC<FooterProps> = ({
   onOpenCookieSettings,
 }) => {
   return (
-    <footer className="w-full max-w-full overflow-hidden bg-[#FBFBFC] dark:bg-black border-t border-slate-200/80 dark:border-neutral-900 mt-16 transition-colors">
+    <footer className="w-full max-w-full overflow-hidden bg-[#FBFBFC] dark:bg-black border-t border-slate-200/80 dark:border-neutral-900 mt-0 transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 w-full">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-10">
           {/* Brand Info */}

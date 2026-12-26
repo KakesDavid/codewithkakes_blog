@@ -138,6 +138,7 @@ export interface NewsletterSubscriber {
   id: string;
   email: string;
   name?: string;
+  role?: string;
   status: 'active' | 'unsubscribed';
   subscribed_at: string;
 }

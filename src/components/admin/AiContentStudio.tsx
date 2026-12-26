@@ -38,6 +38,8 @@ interface AiContentStudioProps {
 }
 
 const CONTENT_TYPES: AiContentType[] = [
+  'Normal Article',
+  'Daily News / General',
   'Technology Explainer',
   'Tutorial',
   'How-To Guide',
@@ -51,10 +53,10 @@ const CONTENT_TYPES: AiContentType[] = [
 ];
 
 const TARGET_LENGTHS: AiTargetLength[] = [
+  '400–700 words',
+  '300–500 words',
+  '600–900 words',
   '800–1,200 words',
-  '1,200–1,800 words',
-  '1,800–2,500 words',
-  '2,500–3,500 words',
   'Custom',
 ];
 
@@ -70,7 +72,7 @@ export const AiContentStudio: React.FC<AiContentStudioProps> = ({
   // Step 1: Form state
   const [topic, setTopic] = useState('');
   const [contentType, setContentType] = useState<AiContentType>('Technology Explainer');
-  const [targetLength, setTargetLength] = useState<AiTargetLength>('1,200–1,800 words');
+  const [targetLength, setTargetLength] = useState<AiTargetLength>('400–700 words');
   const [researchDepth, setResearchDepth] = useState<AiResearchDepth>('Standard');
   const [categoryId, setCategoryId] = useState(categories[0]?.id || '');
   const [additionalInstructions, setAdditionalInstructions] = useState('');
@@ -773,7 +775,12 @@ export const AiContentStudio: React.FC<AiContentStudioProps> = ({
 
             <button
               type="button"
-              onClick={() => onOpenDraft(activeGeneration.article)}
+              onClick={() =>
+                onOpenDraft({
+                  ...activeGeneration.article,
+                  read_time: activeGeneration.generated.read_time || activeGeneration.article.read_time,
+                })
+              }
               className="px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm shrink-0"
             >
               <span>OPEN DRAFT IN EDITOR</span>
@@ -928,7 +935,12 @@ export const AiContentStudio: React.FC<AiContentStudioProps> = ({
 
               <button
                 type="button"
-                onClick={() => onOpenDraft(activeGeneration.article)}
+                onClick={() =>
+                  onOpenDraft({
+                    ...activeGeneration.article,
+                    read_time: activeGeneration.generated.read_time || activeGeneration.article.read_time,
+                  })
+                }
                 className="px-6 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 dark:bg-red-600 dark:hover:bg-red-700 text-white font-bold text-xs sm:text-sm flex items-center gap-2 transition-colors cursor-pointer shadow-sm"
               >
                 <span>OPEN DRAFT IN EDITOR</span>

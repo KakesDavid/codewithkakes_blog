@@ -40,20 +40,20 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
   return (
     <section className="w-full">
       {/* Header */}
-      <div className="flex items-center justify-between mb-5">
-        <div className="flex items-center gap-2">
-          <span className="w-1.5 h-5 bg-red-600 rounded-full inline-block" />
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+      <div className="flex items-center justify-between mb-4 sm:mb-5">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <span className="w-1 sm:w-1.5 h-4 sm:h-5 bg-red-600 rounded-full inline-block shrink-0" />
+          <h2 className="text-sm sm:text-base md:text-xl font-bold text-slate-900 dark:text-white tracking-tight truncate">
             Explore by Category
           </h2>
         </div>
 
         <button
           onClick={() => onNavigate('/')}
-          className="text-xs sm:text-sm font-semibold text-red-600 dark:text-red-500 hover:text-red-700 dark:hover:text-red-400 flex items-center gap-1 transition-colors cursor-pointer"
+          className="text-[11px] sm:text-xs md:text-sm font-semibold text-red-600 dark:text-red-500 hover:text-red-700 dark:hover:text-red-400 flex items-center gap-1 transition-colors cursor-pointer shrink-0 ml-2"
         >
           View all categories
-          <ArrowRight className="w-3.5 h-3.5" />
+          <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
         </button>
       </div>
 

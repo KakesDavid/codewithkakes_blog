@@ -60,14 +60,21 @@ function getAiClient(): GoogleGenAI {
   if (!apiKey || apiKey.trim() === '' || apiKey === 'MY_GEMINI_KEY') {
     throw new Error('Gemini is not configured. Add GEMINI_KEY to the server environment.');
   }
-  return new GoogleGenAI({ apiKey });
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
 }
 
 /**
- * Preferred model selection: try standard 'gemini-flash-latest' or 'gemini-3.8-flash'
+ * Preferred model selection: try standard 'gemini-3.8-flash' or 'gemini-3.1-flash-lite'
  */
-const PRIMARY_MODEL = 'gemini-flash-latest';
-const BACKUP_MODEL = 'gemini-3.8-flash';
+const PRIMARY_MODEL = 'gemini-3.8-flash';
+const BACKUP_MODEL = 'gemini-3.1-flash-lite';
 
 /**
  * STAGE 1: Dedicated Research Engine with Google Search Grounding
@@ -153,71 +160,137 @@ JSON Schema to return:
   let modelUsed = PRIMARY_MODEL;
   let extractedSources: ResearchSource[] = [];
 
-    // Attempt 1: Gemini with Google Search Grounding
+  // Step 1: Perform Live Web Grounding using Google Search with timeout
   try {
-    response = await ai.models.generateContent({
-      model: PRIMARY_MODEL,
-      contents: researchPrompt,
-      config: {
-        tools: [{ googleSearch: {} }],
-        temperature: 0.2,
-      },
-    });
-    groundingUsed = true;
-  } catch (groundingError: any) {
-    const errorMsg = groundingError?.message || String(groundingError);
-    console.warn('Google Search Grounding encountered limitation/rate-limit:', errorMsg.slice(0, 150));
+    const searchController = new AbortController();
+    const timeoutId = setTimeout(() => searchController.abort(), 7000);
 
-    // Fallback: Model direct research synthesis without search tool
+    const searchPrompt = `Research current, authoritative technical information and real-world developments on: "${topic.trim()}".
+Category: ${categoryName || categoryId}. ${additionalInstructions ? `Notes: ${additionalInstructions}` : ''}
+Provide a comprehensive technical briefing on current architecture, tools, benchmarks, and ecosystem changes.`;
+
     try {
       response = await ai.models.generateContent({
-        model: PRIMARY_MODEL,
-        contents: researchPrompt + '\n\nNote: If live search is constrained, use your deep technical knowledge base to provide current, accurate findings and note any areas needing real-time verification.',
+        model: 'gemini-2.5-flash',
+        contents: searchPrompt,
         config: {
+          tools: [{ googleSearch: {} }],
           temperature: 0.2,
+          abortSignal: searchController.signal,
         },
       });
-      groundingUsed = false;
-    } catch (fallbackError: any) {
-      // Try backup model
-      try {
-        modelUsed = BACKUP_MODEL;
-        response = await ai.models.generateContent({
-          model: BACKUP_MODEL,
-          contents: researchPrompt,
-          config: {
-            temperature: 0.2,
-          },
-        });
-      } catch (finalError: any) {
-        throw new Error(`Research request failed: ${finalError.message || 'Gemini API is temporarily unavailable. Please retry.'}`);
+      groundingUsed = true;
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  } catch (groundingError: any) {
+    const errorMsg = groundingError?.message || String(groundingError);
+    console.warn('Google Search Grounding skipped/timed-out, continuing with deep model synthesis:', errorMsg.slice(0, 150));
+    groundingUsed = false;
+  }
+
+  // Extract grounding metadata chunks if available
+  if (response?.candidates?.[0]?.groundingMetadata?.groundingChunks) {
+    const chunks = response.candidates[0].groundingMetadata.groundingChunks;
+    if (Array.isArray(chunks)) {
+      for (const chunk of chunks) {
+        if (chunk.web?.uri) {
+          let domain = '';
+          try {
+            domain = new URL(chunk.web.uri).hostname.replace(/^www\./, '');
+          } catch {
+            domain = 'web source';
+          }
+          extractedSources.push({
+            title: chunk.web.title || domain,
+            url: chunk.web.uri,
+            domain,
+            source_type: 'Live Web Grounding',
+            why_used: 'Authoritative grounding citation retrieved during real-time topic research.',
+          });
+        }
       }
     }
   }
 
-  // Extract grounding metadata chunks if available
-  const groundingMeta = response?.candidates?.[0]?.groundingMetadata;
-  if (groundingMeta?.groundingChunks && Array.isArray(groundingMeta.groundingChunks)) {
-    for (const chunk of groundingMeta.groundingChunks) {
-      if (chunk.web?.uri) {
-        let domain = '';
-        try {
-          domain = new URL(chunk.web.uri).hostname.replace(/^www\./, '');
-        } catch {
-          domain = 'web source';
-        }
-        extractedSources.push({
-          title: chunk.web.title || domain,
-          url: chunk.web.uri,
-          domain,
-          source_type: 'Live Web Grounding',
-          why_used: 'Grounding citation retrieved during real-time topic research.',
-        });
-      }
+  const searchBriefing = response?.text ? `\n\nLIVE SEARCH FINDINGS FROM WEB GROUNDING:\n${response.text.slice(0, 4000)}` : '';
+
+  // Step 2: Synthesize structured JSON research report using PRIMARY_MODEL (with responseMimeType & schema)
+  const fullResearchPrompt = `${researchPrompt}${searchBriefing}`;
+
+  const researchSchema = {
+    type: 'OBJECT' as any,
+    properties: {
+      research_summary: { type: 'STRING' as any },
+      key_findings: { type: 'ARRAY' as any, items: { type: 'STRING' as any } },
+      facts_to_verify: { type: 'ARRAY' as any, items: { type: 'STRING' as any } },
+      recommended_angle: { type: 'STRING' as any },
+      recommended_audience: { type: 'STRING' as any },
+      recommended_outline: { type: 'ARRAY' as any, items: { type: 'STRING' as any } },
+      sources: {
+        type: 'ARRAY' as any,
+        items: {
+          type: 'OBJECT' as any,
+          properties: {
+            title: { type: 'STRING' as any },
+            url: { type: 'STRING' as any },
+            domain: { type: 'STRING' as any },
+            source_type: { type: 'STRING' as any },
+            snippet: { type: 'STRING' as any },
+            why_used: { type: 'STRING' as any },
+          },
+          required: ['title', 'url', 'domain', 'source_type', 'snippet', 'why_used'],
+        },
+      },
+    },
+    required: ['research_summary', 'key_findings', 'facts_to_verify', 'recommended_angle', 'recommended_audience', 'recommended_outline', 'sources'],
+  };
+
+  try {
+    modelUsed = PRIMARY_MODEL;
+    response = await ai.models.generateContent({
+      model: PRIMARY_MODEL,
+      contents: fullResearchPrompt,
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: researchSchema,
+        temperature: 0.2,
+      },
+    });
+  } catch (primaryErr: any) {
+    console.warn('Primary model JSON generation retry with backup model:', primaryErr?.message);
+    try {
+      modelUsed = BACKUP_MODEL;
+      response = await ai.models.generateContent({
+        model: BACKUP_MODEL,
+        contents: fullResearchPrompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: researchSchema,
+          temperature: 0.2,
+        },
+      });
+    } catch (finalErr: any) {
+      throw new Error(`Research request failed: ${finalErr.message || 'Gemini API is temporarily unavailable.'}`);
     }
   }
 
   const rawText = response?.text || '';
+  
+  if (!rawText) {
+    console.error('Gemini Research Empty Response Details:', JSON.stringify({
+      finishReason: response?.candidates?.[0]?.finishReason,
+      safetyRatings: response?.candidates?.[0]?.safetyRatings,
+      modelUsed,
+      groundingUsed
+    }, null, 2));
+    
+    if (response?.candidates?.[0]?.finishReason === 'SAFETY') {
+      throw new Error('Research was blocked by safety filters. This topic may be sensitive or restricted.');
+    }
+    throw new Error('Model returned an empty response during topic research.');
+  }
+
   const parsed = extractJsonFromText(rawText);
 
   // Combine model-suggested sources with real Google Search grounding chunks
@@ -313,13 +386,25 @@ export async function generateArticleFromResearch(params: GenerateParams): Promi
   const categoryNames = categories.map((c) => `"${c.name}" (ID: ${c.id})`).join(', ');
   const targetCategory = categories.find((c) => c.id === research.category_id) || categories[0];
 
+  const isNormalArticle = research.content_type === 'Normal Article' || research.content_type === 'Daily News / General' || targetCategory?.slug === 'daily-life';
+
+  const authorPersona = isNormalArticle
+    ? `You are an expert investigative journalist and senior feature writer for CodeWithKakes covering daily news, business, finance, lifestyle, food, jobs, and consumer reality.`
+    : `You are a senior software engineer and lead author for the CodeWithKakes publication (codewithkakes.com).`;
+
+  const voiceRule = isNormalArticle
+    ? `- Write as an objective, empathetic, and engaging journalist writing for everyday readers and consumers.
+    - Focus strictly on the real-world human, financial, business, or consumer impact (e.g. why fintech apps like Chipper Cash fail users with stuck funds and withdrawal issues). Do NOT force developer or software engineering angles unless the topic is explicitly about writing code.`
+    : `- Write as an experienced, authentic developer talking to fellow engineers.
+    - Use natural phrasing, contractions (it's, don't, we've), and an active first-person/second-person perspective ("In our stack...", "Here is what caught us off guard...", "You've probably noticed...").`;
+
   const generationPrompt = `
-You are the senior technology writer and lead editor for CodeWithKakes (codewithkakes.com).
-Your mission: Write an original, comprehensive, publication-ready technology article based strictly on the provided research report.
+${authorPersona}
+Your mission: Write an authentic, professional, human-written blog post based on the research report below.
 
 TOPIC: "${research.topic}"
 CONTENT TYPE: ${research.content_type}
-TARGET LENGTH: ${research.target_length}
+TARGET LENGTH: ${research.target_length || '400–700 words'} (STRICT REQUIREMENT: Keep the entire post between 400 and 700 words. Be concise, punchy, and straight forward. Do NOT write long-winded essays).
 PRIMARY CATEGORY: ${targetCategory?.name || 'Technology'} (${targetCategory?.id})
 AVAILABLE CATEGORIES: ${categoryNames}
 ${research.additional_instructions ? `EDITORIAL INSTRUCTIONS: ${research.additional_instructions}` : ''}
@@ -338,35 +423,40 @@ ${research.sources.map((s) => `  - ${s.title} (${s.domain}): ${s.url}`).join('\n
 CATALOG OF EXISTING CODEWITHKAKES ARTICLES (FOR INTERNAL LINKING ONLY):
 ${existingCatalogContext}
 
-STRICT EDITORIAL RULES:
-1. ORIGINALITY: Synthesize findings into a fresh narrative. Do NOT copy source text. Do NOT manufacture citations or fake quotes.
-2. NO ROBOTIC AI FILLER:
-   - NEVER start with: "In today's fast-paced digital world...", "In the ever-evolving landscape...", "As we all know...", "In an era of...".
-   - Start immediately with an engaging, specific technical hook, practical context, or provocative industry observation.
-   - Use direct, natural, authoritative prose written by an experienced software engineer.
-3. STRUCTURE & FORMAT:
-   - Provide full Markdown formatted prose in the "content" field.
-   - Use H2 (##) for major sections and H3 (###) for subsections.
-   - Include clear code snippets with language tags where applicable (\`\`\`typescript, \`\`\`python, etc.).
-   - Use bullet points, comparison tables, and blockquotes for key takeaways.
-4. SUGGESTED MEDIA (Do NOT insert fake image URLs):
-   - Suggest 1 to 2 visual placements in "media_suggestions" (e.g. placement, description, alt text, purpose).
-5. INTERNAL LINK SUGGESTIONS:
+CRITICAL RULES FOR HUMAN-GRADE, PROFESSIONAL BLOG WRITING:
+1. VOICE & PERSPECTIVE:
+   ${voiceRule}
+   - Vary sentence lengths dynamically. Use short, punchy sentences for emphasis.
+2. CONCISE & STRAIGHT FORWARD:
+   - Total article word count MUST be between 400 and 700 words. Cut every ounce of fluff or repetitive filler.
+   - Keep paragraphs short (2 to 4 sentences maximum).
+   - Get straight to the point: Open immediately with the problem, friction point, or practical reality in the very first sentence.
+   - NO throat-clearing openings: NEVER start with "In today's fast-paced digital world...", "In the ever-evolving landscape...", "As software engineers, we often...", "In this blog post we will discuss...".
+3. ABSOLUTE BAN ON ROBOTIC AI CLICHÉS:
+   - FORBIDDEN words and phrases: "delve into", "testament to", "tapestry", "game changer", "revolutionary", "seamlessly", "unlocking the potential", "dive deep", "navigating the complexities", "plethora", "beacon of", "paradigm shift", "leverage", "furthermore", "moreover", "in conclusion", "it is worth noting", "at the end of the day".
+   - NO boilerplate summary endings: Do NOT add a section titled "## Conclusion" or "## Summary" that re-summarizes prior sections. End naturally with a sharp 2-sentence practical takeaway or parting insight.
+4. FORMATTING & STRUCTURE:
+   - Use clean Markdown. Limit to 2 or 3 clear H2 headers (##).
+   - STRICTLY NO CODE: Do NOT include code snippets, source code blocks, or programming code in the article. Keep the article purely prose, technical explanation, bullet lists, and paragraphs.
+   - Highlight trade-offs and gotchas honestly.
+   - Do NOT use Markdown tables (pipes and dashes | --- |). Use bullet lists or short paragraphs instead.
+   - Do NOT use ASCII art or box-drawing characters.
+5. SUGGESTED MEDIA (Do NOT insert fake image URLs):
+   - Suggest 1 visual placement in "media_suggestions" (placement, description, alt_text, purpose).
+6. INTERNAL LINK SUGGESTIONS:
    - Only suggest links to existing CodeWithKakes articles from the catalog provided above. Do NOT invent URLs. If none fit, return an empty array.
-6. EDITORIAL VERIFICATION NOTES:
-   - List 2 to 4 items the human reviewer must verify before hitting publish.
-7. NO TEXT-BASED DIAGRAMS:
-   - Do NOT use ASCII art, box-drawing characters (┌, ─, ┐, │, └, etc.), or text-based 'tree' diagrams/tables to represent architecture or workflows.
-   - Use clear Markdown headings, bullet points, or standard Markdown tables for structured information.
+7. EDITORIAL VERIFICATION NOTES:
+   - List 2 to 3 concrete items the human editor should double check before publishing.
 8. SEO METADATA:
-   - Professional SEO title (under 60 characters)
-   - SEO description (140-160 characters, informative, search-friendly)
-   - Slug: lowercase, hyphenated, concise (e.g., "ai-coding-agents-software-development")
-   - Tags: 3 to 7 relevant tags (short, capitalized or lowercase)
+   - Professional, realistic title that sounds human (under 60 characters)
+   - Punchy excerpt (1-2 sentences, max 160 characters)
+   - SEO description (140-160 characters)
+   - Clean lowercase slug (e.g., "ai-agents-developer-reality")
+   - 3 to 5 relevant tags
 
 Return your response strictly as a JSON object matching this schema:
 {
-  "title": "Compelling, Professional Article Title",
+  "title": "Compelling, Human Article Title",
   "slug": "clean-hyphenated-slug",
   "excerpt": "Concise 1-2 sentence lead summary for card previews (120-160 chars)",
   "content": "Full markdown article content with # headings, paragraphs, code blocks, lists...",
@@ -376,10 +466,10 @@ Return your response strictly as a JSON object matching this schema:
   "tags": ["AI", "Developer Tools", "Software Engineering"],
   "media_suggestions": [
     {
-      "placement": "After section 2",
-      "description": "Diagram of developer agent loop with feedback validation",
-      "alt_text": "Developer agent architecture diagram",
-      "purpose": "Visualizes the autonomous agent reasoning workflow"
+      "placement": "After section 1",
+      "description": "Visual diagram of the workflow pipeline",
+      "alt_text": "Workflow pipeline architecture diagram",
+      "purpose": "Visualizes the pipeline architecture"
     }
   ],
   "internal_link_suggestions": [
@@ -390,11 +480,52 @@ Return your response strictly as a JSON object matching this schema:
     }
   ],
   "verification_notes": [
-    "Check whether vX.X is out of beta",
-    "Confirm the benchmark numbers cited"
+    "Confirm the cited API parameter names",
+    "Verify compatibility with Node 20+"
   ]
 }
 `.trim();
+
+  const articleSchema = {
+    type: 'OBJECT' as any,
+    properties: {
+      title: { type: 'STRING' as any },
+      slug: { type: 'STRING' as any },
+      excerpt: { type: 'STRING' as any },
+      content: { type: 'STRING' as any },
+      seo_title: { type: 'STRING' as any },
+      seo_description: { type: 'STRING' as any },
+      category_id: { type: 'STRING' as any },
+      tags: { type: 'ARRAY' as any, items: { type: 'STRING' as any } },
+      media_suggestions: {
+        type: 'ARRAY' as any,
+        items: {
+          type: 'OBJECT' as any,
+          properties: {
+            placement: { type: 'STRING' as any },
+            description: { type: 'STRING' as any },
+            alt_text: { type: 'STRING' as any },
+            purpose: { type: 'STRING' as any },
+          },
+          required: ['placement', 'description', 'alt_text', 'purpose'],
+        },
+      },
+      internal_link_suggestions: {
+        type: 'ARRAY' as any,
+        items: {
+          type: 'OBJECT' as any,
+          properties: {
+            anchor: { type: 'STRING' as any },
+            article_title: { type: 'STRING' as any },
+            url: { type: 'STRING' as any },
+          },
+          required: ['anchor', 'article_title', 'url'],
+        },
+      },
+      verification_notes: { type: 'ARRAY' as any, items: { type: 'STRING' as any } },
+    },
+    required: ['title', 'slug', 'excerpt', 'content', 'seo_title', 'seo_description', 'category_id', 'tags', 'media_suggestions', 'internal_link_suggestions', 'verification_notes'],
+  };
 
   let response: any;
   try {
@@ -402,6 +533,8 @@ Return your response strictly as a JSON object matching this schema:
       model: PRIMARY_MODEL,
       contents: generationPrompt,
       config: {
+        responseMimeType: 'application/json',
+        responseSchema: articleSchema,
         temperature: 0.3,
       },
     });
@@ -411,6 +544,8 @@ Return your response strictly as a JSON object matching this schema:
         model: BACKUP_MODEL,
         contents: generationPrompt,
         config: {
+          responseMimeType: 'application/json',
+          responseSchema: articleSchema,
           temperature: 0.3,
         },
       });
@@ -420,6 +555,19 @@ Return your response strictly as a JSON object matching this schema:
   }
 
   const rawText = response?.text || '';
+  
+  if (!rawText) {
+    console.error('Gemini Article Generation Empty Response Details:', JSON.stringify({
+      finishReason: response?.candidates?.[0]?.finishReason,
+      safetyRatings: response?.candidates?.[0]?.safetyRatings,
+    }, null, 2));
+    
+    if (response?.candidates?.[0]?.finishReason === 'SAFETY') {
+      throw new Error('Article generation was blocked by safety filters. The research content may be sensitive.');
+    }
+    throw new Error('Model returned an empty response during article generation.');
+  }
+
   const parsed = extractJsonFromText(rawText);
 
   if (!parsed.title || !parsed.content) {
@@ -430,6 +578,56 @@ Return your response strictly as a JSON object matching this schema:
   const wordCount = parsed.content.split(/\s+/).filter(Boolean).length;
   const minutes = Math.max(1, Math.ceil(wordCount / 200));
   const read_time = `${minutes} min read`;
+
+  // Post-process content to strip forbidden Markdown tables and ASCII diagrams if model slipped
+  let cleanedContent = parsed.content.trim();
+
+  // Strip Markdown tables (| col | col |) and convert them to clean bullet points
+  const lines = cleanedContent.split('\n');
+  const sanitizedLines: string[] = [];
+  let inTable = false;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    // Check if line is a markdown table separator (e.g. | :--- | :--- |) or table row (| a | b |)
+    const isTableSeparator = /^\|?(\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?$/.test(trimmed);
+    const isTableRow = /^\|(.+)\|$/.test(trimmed);
+
+    if (isTableSeparator) {
+      inTable = true;
+      continue;
+    }
+
+    if (isTableRow) {
+      // Convert table row columns into clean readable text
+      const cells = trimmed
+        .replace(/^\|/, '')
+        .replace(/\|$/, '')
+        .split('|')
+        .map((c: string) => c.trim())
+        .filter(Boolean);
+
+      if (cells.length > 0) {
+        if (!inTable) {
+          // Table header or initial row
+          inTable = true;
+          sanitizedLines.push(`**${cells.join(' — ')}**`);
+        } else {
+          sanitizedLines.push(`- ${cells.join(': ')}`);
+        }
+      }
+      continue;
+    }
+
+    inTable = false;
+    // Strip ASCII box drawing diagrams (├──, └──, ┌──, │)
+    if (/[─┌┐└┘├┤┬┴┼│▼►◄▲]{2,}/.test(line)) {
+      continue;
+    }
+    sanitizedLines.push(line);
+  }
+
+  cleanedContent = sanitizedLines.join('\n');
 
   // Clean slug
   let cleanSlug = (parsed.slug || parsed.title)
@@ -449,7 +647,7 @@ Return your response strictly as a JSON object matching this schema:
       title: parsed.title.trim(),
       slug: cleanSlug,
       excerpt: parsed.excerpt?.trim() || parsed.title.trim(),
-      content: parsed.content.trim(),
+      content: cleanedContent,
       seo_title: parsed.seo_title?.trim() || `${parsed.title.trim()} | CodeWithKakes`,
       seo_description: parsed.seo_description?.trim() || parsed.excerpt?.trim() || '',
       category_id: targetCategory?.id || research.category_id,

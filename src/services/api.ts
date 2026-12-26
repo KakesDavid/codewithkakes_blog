@@ -1,6 +1,15 @@
 import { Article, Category, Tag, NewsletterSubscriber, DashboardStats, User } from '../types/blog';
 import { ResearchReport, GeneratedArticleResult } from '../types/aiContent';
 import {
+  ServedAdPayload,
+  CampaignStatus,
+  Advertiser,
+  AdAsset,
+  AdCampaign,
+  AdsSystemSettings,
+  AdsDashboardMetrics,
+} from '../types/ads';
+import {
   getArticlesFromFirestore,
   getArticleBySlugFromFirestore,
   getCategoriesFromFirestore,
@@ -49,7 +58,7 @@ export const api = {
 
       if (query?.tag) {
         const t = query.tag.toLowerCase();
-        articles = articles.filter((a) => a.tags?.some((tag) => tag.slug.toLowerCase() === t));
+        articles = articles.filter((a) => a.tags?.some((tag: any) => (typeof tag === 'string' ? tag.toLowerCase() === t : (tag?.slug || tag?.name || '').toLowerCase() === t)));
       }
 
       if (query?.search) {
@@ -201,10 +210,11 @@ export const api = {
   // --- NEWSLETTER ---
   async subscribeNewsletter(
     email: string,
-    _name?: string
+    name?: string,
+    role?: string
   ): Promise<{ success: boolean; message: string; error?: string }> {
     try {
-      await subscribeNewsletterToFirestore(email);
+      await subscribeNewsletterToFirestore(email, name, role);
       return { success: true, message: 'Thank you for subscribing to CodeWithKakes!' };
     } catch (err: any) {
       return { success: false, message: 'Subscription failed', error: err.message };
@@ -402,4 +412,333 @@ export const api = {
       throw new Error(json.error || 'Failed to delete research session.');
     }
   },
+
+  // --- ADVERTISING & CAMPAIGN SERVING ---
+  async getServedAds(placement: string, category?: string): Promise<ServedAdPayload[]> {
+    try {
+      const url = `/api/ads/serve?placement=${encodeURIComponent(placement)}${
+        category ? `&category=${encodeURIComponent(category)}` : ''
+      }`;
+      const res = await fetch(url);
+      if (!res.ok) return [];
+      const json = await res.json();
+      return json.data || [];
+    } catch {
+      return [];
+    }
+  },
+
+  async recordAdImpression(params: {
+    campaign_id: string;
+    placement_id: string;
+    page_path?: string;
+    device_type?: string;
+    referrer?: string;
+  }): Promise<void> {
+    try {
+      await fetch('/api/ads/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...params, event_type: 'impression' }),
+      });
+    } catch {
+      // Non-blocking telemetry
+    }
+  },
+
+  async getAdsDashboardMetrics(token: string): Promise<AdsDashboardMetrics> {
+    const res = await fetch('/api/admin/ads/dashboard-metrics', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to fetch ads dashboard metrics.');
+    }
+    return json.data;
+  },
+
+  async getAdCampaigns(
+    params: { advertiserId?: string; placementId?: string; status?: string; search?: string },
+    token: string
+  ): Promise<AdCampaign[]> {
+    const query = new URLSearchParams();
+    if (params.advertiserId) query.set('advertiser_id', params.advertiserId);
+    if (params.placementId) query.set('placement_id', params.placementId);
+    if (params.status) query.set('status', params.status);
+    if (params.search) query.set('search', params.search);
+
+    const qs = query.toString();
+    const res = await fetch(`/api/admin/ads/campaigns${qs ? `?${qs}` : ''}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to fetch campaigns.');
+    }
+    return json.data || [];
+  },
+
+  async getAdvertisers(
+    params: { search?: string; includeArchived?: boolean },
+    token: string
+  ): Promise<Advertiser[]> {
+    const query = new URLSearchParams();
+    if (params.search) query.set('search', params.search);
+    if (params.includeArchived) query.set('include_archived', 'true');
+
+    const qs = query.toString();
+    const res = await fetch(`/api/admin/ads/advertisers${qs ? `?${qs}` : ''}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to fetch advertisers.');
+    }
+    return json.data || [];
+  },
+
+   async createAdvertiser(
+    payload: {
+      name: string;
+      contact_name: string;
+      email: string;
+      phone?: string;
+      website_url?: string;
+      description?: string;
+      internal_notes?: string;
+    },
+    token: string
+  ): Promise<Advertiser> {
+    const res = await fetch('/api/admin/ads/advertisers', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const text = await res.text();
+    let json: any;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      throw new Error(`Server error (${res.status}): ${text.slice(0, 100) || 'Failed to create advertiser.'}`);
+    }
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to create advertiser.');
+    }
+    return json.data;
+  },
+
+  async updateAdvertiser(
+    id: string,
+    payload: Partial<Advertiser>,
+    token: string
+  ): Promise<Advertiser> {
+    const res = await fetch(`/api/admin/ads/advertisers/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const text = await res.text();
+    let json: any;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      throw new Error(`Server error (${res.status}): ${text.slice(0, 100) || 'Failed to update advertiser.'}`);
+    }
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to update advertiser.');
+    }
+    return json.data;
+  },
+
+  async deleteAdvertiser(id: string, token: string): Promise<void> {
+    const res = await fetch(`/api/admin/ads/advertisers/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const text = await res.text();
+    let json: any;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      throw new Error(`Server error (${res.status}): ${text.slice(0, 100) || 'Failed to delete advertiser.'}`);
+    }
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to delete advertiser.');
+    }
+  },
+
+  async createAdCampaign(payload: any, token: string): Promise<AdCampaign> {
+    const res = await fetch('/api/admin/ads/campaigns', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to create campaign.');
+    }
+    return json.data;
+  },
+
+  async updateAdCampaign(campaignId: string, payload: any, token: string): Promise<AdCampaign> {
+    const res = await fetch(`/api/admin/ads/campaigns/${encodeURIComponent(campaignId)}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to update campaign.');
+    }
+    return json.data;
+  },
+
+  async setAdCampaignStatus(
+    campaignId: string,
+    status: CampaignStatus,
+    token: string
+  ): Promise<AdCampaign> {
+    const res = await fetch(`/api/admin/ads/campaigns/${encodeURIComponent(campaignId)}/status`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ status }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to update campaign status.');
+    }
+    return json.data;
+  },
+
+  async duplicateAdCampaign(campaignId: string, token: string): Promise<AdCampaign> {
+    const res = await fetch(`/api/admin/ads/campaigns/${encodeURIComponent(campaignId)}/duplicate`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to duplicate campaign.');
+    }
+    return json.data;
+  },
+
+  async deleteAdCampaign(campaignId: string, token: string): Promise<void> {
+    const res = await fetch(`/api/admin/ads/campaigns/${encodeURIComponent(campaignId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to delete campaign.');
+    }
+  },
+
+  async getAdAssets(
+    params: { cleanupStatus?: string; campaignId?: string },
+    token: string
+  ): Promise<AdAsset[]> {
+    const query = new URLSearchParams();
+    if (params.cleanupStatus) query.set('cleanup_status', params.cleanupStatus);
+    if (params.campaignId) query.set('campaign_id', params.campaignId);
+
+    const qs = query.toString();
+    const res = await fetch(`/api/admin/ads/assets${qs ? `?${qs}` : ''}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to fetch ad assets.');
+    }
+    return json.data || [];
+  },
+
+  async runAdAssetCleanup(token: string): Promise<any> {
+    const res = await fetch('/api/admin/ads/cleanup/run', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to run asset cleanup.');
+    }
+    return json.data;
+  },
+
+  async deleteAdAssetManual(assetId: string, token: string): Promise<void> {
+    const res = await fetch(`/api/admin/ads/assets/${encodeURIComponent(assetId)}/delete`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to delete asset.');
+    }
+  },
+
+  async getAdsSettings(token: string): Promise<AdsSystemSettings> {
+    const res = await fetch('/api/admin/ads/settings', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to fetch ads settings.');
+    }
+    return json.data;
+  },
+
+  async updateAdsSettings(
+    payload: Partial<AdsSystemSettings>,
+    token: string
+  ): Promise<AdsSystemSettings> {
+    const res = await fetch('/api/admin/ads/settings', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to update ads settings.');
+    }
+    return json.data;
+  },
+
+  async getAdAnalytics(
+    params: { days?: number; campaignId?: string; placementId?: string; advertiserId?: string },
+    token: string
+  ): Promise<any> {
+    const query = new URLSearchParams();
+    if (params.days) query.set('days', String(params.days));
+    if (params.campaignId) query.set('campaign_id', params.campaignId);
+    if (params.placementId) query.set('placement_id', params.placementId);
+    if (params.advertiserId) query.set('advertiser_id', params.advertiserId);
+
+    const qs = query.toString();
+    const res = await fetch(`/api/admin/ads/analytics${qs ? `?${qs}` : ''}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to fetch ad analytics.');
+    }
+    return json.data;
+  },
 };
+
