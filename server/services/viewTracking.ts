@@ -10,7 +10,7 @@
  *     posts by what people actually read in the last 7 days (falling back to 30 days,
  *     then all-time views, then newest) instead of by publish date.
  */
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue, type QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import { getAdminFirestore } from './firebaseAdmin.js';
 
 const DEDUPE_WINDOW_MS = 30 * 60 * 1000;
@@ -100,7 +100,7 @@ export async function getTrendingFromFirestore(limit = 5): Promise<any[] | null>
   if (!db) return null;
   if (trendingCache && Date.now() - trendingCache.at < 5 * 60 * 1000) return trendingCache.data.slice(0, limit);
   const snap = await db.collection('articles').where('status', '==', 'published').get();
-  const articles = snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
+  const articles = snap.docs.map((d: QueryDocumentSnapshot) => ({ id: d.id, ...(d.data() as any) }));
   const ranked = rankTrending(articles, 10).map((a: any) => ({
     id: a.id,
     slug: a.slug,
@@ -123,7 +123,7 @@ export async function resetAllViewsInFirestore(): Promise<number | null> {
   if (!db) return null;
   const snap = await db.collection('articles').get();
   const batch = db.batch();
-  snap.docs.forEach((d) => batch.update(d.ref, { views: 0, views_by_day: {} }));
+  snap.docs.forEach((d: QueryDocumentSnapshot) => batch.update(d.ref, { views: 0, views_by_day: {} }));
   await batch.commit();
   trendingCache = null;
   return snap.size;

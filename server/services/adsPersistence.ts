@@ -10,6 +10,7 @@
  *   cwk_ad_events/<YYYY-MM-DDTHH> { events: [...] }   (one document per hour)
  */
 import { getAdminFirestore } from './firebaseAdmin.js';
+import type { QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import type { RelationalDatabaseSchema, AdEventEntity } from '../db/schema.js';
 
 const TABLE_DOCS = {
@@ -81,7 +82,7 @@ export async function hydrateAdsFromFirestore(data: RelationalDatabaseSchema): P
       const since = new Date(Date.now() - EVENT_HISTORY_DAYS * 86400000).toISOString().slice(0, 13);
       const eventSnaps = await db.collection(EVENTS_COLLECTION).where('bucket', '>=', since).get();
       const events: AdEventEntity[] = [];
-      eventSnaps.forEach((d) => {
+      eventSnaps.forEach((d: QueryDocumentSnapshot) => {
         const list = (d.data().events as AdEventEntity[]) || [];
         events.push(...list);
         lastWritten.set(`events:${d.id}`, signature(list));
