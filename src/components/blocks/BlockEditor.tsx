@@ -579,7 +579,10 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                             {(block as YoutubeBlockData).caption?.trim() || 'Video Walkthrough Preview'}
                           </span>
                         </div>
-                        <div className="aspect-[16/9] w-full rounded-lg overflow-hidden bg-slate-950 border border-slate-200 dark:border-neutral-900 flex items-center justify-center">
+                        <div
+                          className="aspect-[16/9] w-full rounded-lg overflow-hidden bg-slate-950 border border-slate-200 dark:border-neutral-900 flex items-center justify-center"
+                          style={{ width: '100%', aspectRatio: '16 / 9' }}
+                        >
                           {(block as YoutubeBlockData).videoId ? (
                             <iframe
                               src={`https://www.youtube-nocookie.com/embed/${(block as YoutubeBlockData).videoId}`}

@@ -52,7 +52,10 @@ export const YoutubeBlock: React.FC<YoutubeBlockProps> = ({ block }) => {
       </div>
 
       {/* 16:9 Responsive Video Container */}
-      <div className="relative w-full aspect-[16/9] overflow-hidden rounded-xl bg-black border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+      <div
+        className="relative w-full aspect-[16/9] overflow-hidden rounded-xl bg-black border border-slate-200/80 dark:border-neutral-800 shadow-sm"
+        style={{ width: '100%', aspectRatio: '16 / 9' }}
+      >
         <iframe
           src={embedUrl}
           title={videoTitle}
