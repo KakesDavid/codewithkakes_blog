@@ -28,10 +28,6 @@ export function extractYoutubeId(url: string): string | null {
   return match ? match[1] : null;
 }
 
-export function isYoutubeShortUrl(url: string): boolean {
-  return /youtube\.com\/shorts\/[a-zA-Z0-9_-]{11}/i.test(url || '');
-}
-
 /**
  * Parse article content string into structured ContentBlock array.
  * Backwards compatible: if content is JSON blocks, parses directly;

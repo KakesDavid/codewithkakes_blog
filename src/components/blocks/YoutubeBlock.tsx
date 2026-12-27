@@ -1,7 +1,7 @@
 import React from 'react';
 import { Youtube, ExternalLink } from 'lucide-react';
 import { YoutubeBlockData } from '../../types/blog';
-import { extractYoutubeId, isYoutubeShortUrl } from '../../utils/contentBlocks';
+import { extractYoutubeId } from '../../utils/contentBlocks';
 
 interface YoutubeBlockProps {
   block: YoutubeBlockData;
@@ -9,7 +9,6 @@ interface YoutubeBlockProps {
 
 export const YoutubeBlock: React.FC<YoutubeBlockProps> = ({ block }) => {
   const videoId = block.videoId || extractYoutubeId(block.url);
-  const isShort = isYoutubeShortUrl(block.url);
 
   if (!videoId) {
     return (
@@ -53,15 +52,12 @@ export const YoutubeBlock: React.FC<YoutubeBlockProps> = ({ block }) => {
       </div>
 
       {/* 16:9 Responsive Video Container */}
-      <div
-        className={`relative overflow-hidden rounded-xl bg-black border border-slate-200/80 dark:border-neutral-800 shadow-sm ${
-          isShort ? 'w-full max-w-[360px] mx-auto aspect-[9/16]' : 'w-full aspect-[16/9]'
-        }`}
-      >
+      <div className="relative w-full aspect-[16/9] overflow-hidden rounded-xl bg-black border border-slate-200/80 dark:border-neutral-800 shadow-sm">
         <iframe
           src={embedUrl}
           title={videoTitle}
           className="absolute inset-0 w-full h-full border-0 rounded-xl"
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0, display: 'block' }}
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           allowFullScreen
           loading="lazy"

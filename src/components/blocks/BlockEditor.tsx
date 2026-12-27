@@ -36,7 +36,6 @@ import {
   createDefaultBlock,
   extractYoutubeId,
   generateBlockId,
-  isYoutubeShortUrl,
 } from '../../utils/contentBlocks';
 import { ArticleBlocksRenderer } from './ArticleBlocksRenderer';
 import { RichTextField } from './RichTextField';
@@ -580,18 +579,13 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                             {(block as YoutubeBlockData).caption?.trim() || 'Video Walkthrough Preview'}
                           </span>
                         </div>
-                        <div
-                          className={`w-full rounded-lg overflow-hidden bg-slate-950 border border-slate-200 dark:border-neutral-900 flex items-center justify-center ${
-                            isYoutubeShortUrl((block as YoutubeBlockData).url)
-                              ? 'max-w-[220px] mx-auto aspect-[9/16]'
-                              : 'aspect-[16/9]'
-                          }`}
-                        >
+                        <div className="aspect-[16/9] w-full rounded-lg overflow-hidden bg-slate-950 border border-slate-200 dark:border-neutral-900 flex items-center justify-center">
                           {(block as YoutubeBlockData).videoId ? (
                             <iframe
                               src={`https://www.youtube-nocookie.com/embed/${(block as YoutubeBlockData).videoId}`}
                               title="Video Preview"
                               className="w-full h-full"
+                              style={{ width: '100%', height: '100%', border: 0, display: 'block' }}
                               allowFullScreen
                             />
                           ) : (
