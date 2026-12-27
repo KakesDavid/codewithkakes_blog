@@ -14,9 +14,6 @@ import {
   Quote,
   List,
   ListOrdered,
-  Bold,
-  Italic,
-  Link as LinkIcon,
   Upload,
   Sparkles,
   Eye,
@@ -41,6 +38,7 @@ import {
   generateBlockId,
 } from '../../utils/contentBlocks';
 import { ArticleBlocksRenderer } from './ArticleBlocksRenderer';
+import { RichTextField } from './RichTextField';
 import {
   uploadToCloudinary,
   isCloudinaryUrl,
@@ -111,23 +109,6 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
   };
 
   // Inline formatting injector helper
-  const applyInlineFormatting = (
-    blockId: string,
-    prefix: string,
-    suffix = ''
-  ) => {
-    updateBlock(blockId, (b) => {
-      if (b.type === 'paragraph' || b.type === 'quote' || b.type === 'heading') {
-        const currentText = b.text || '';
-        return {
-          ...b,
-          text: currentText ? `${currentText} ${prefix}highlighted text${suffix}` : `${prefix}text${suffix}`,
-        };
-      }
-      return b;
-    });
-  };
-
   // Cloudinary image uploader for Image block
   const handleBlockImageUpload = async (
     blockId: string,
@@ -166,7 +147,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
             onClick={() => setActiveTab('edit')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'edit'
-                ? 'bg-blue-600 text-white shadow-2xs'
+                ? 'bg-red-600 text-white shadow-2xs'
                 : 'text-slate-600 dark:text-neutral-400 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
@@ -179,7 +160,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
             onClick={() => setActiveTab('preview')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'preview'
-                ? 'bg-blue-600 text-white shadow-2xs'
+                ? 'bg-red-600 text-white shadow-2xs'
                 : 'text-slate-600 dark:text-neutral-400 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
@@ -194,35 +175,35 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
           <button
             type="button"
             onClick={() => appendBlock('paragraph')}
-            className="px-2 py-1 rounded bg-slate-100 dark:bg-neutral-900 hover:bg-blue-50 hover:text-blue-600 transition-colors"
+            className="px-2 py-1 rounded bg-slate-100 dark:bg-neutral-900 hover:bg-red-50 hover:text-red-700 transition-colors"
           >
             + Text
           </button>
           <button
             type="button"
             onClick={() => appendBlock('heading')}
-            className="px-2 py-1 rounded bg-slate-100 dark:bg-neutral-900 hover:bg-blue-50 hover:text-blue-600 transition-colors"
+            className="px-2 py-1 rounded bg-slate-100 dark:bg-neutral-900 hover:bg-red-50 hover:text-red-700 transition-colors"
           >
             + Heading
           </button>
           <button
             type="button"
             onClick={() => appendBlock('image')}
-            className="px-2 py-1 rounded bg-slate-100 dark:bg-neutral-900 hover:bg-blue-50 hover:text-blue-600 transition-colors"
+            className="px-2 py-1 rounded bg-slate-100 dark:bg-neutral-900 hover:bg-red-50 hover:text-red-700 transition-colors"
           >
             + Image
           </button>
           <button
             type="button"
             onClick={() => appendBlock('youtube')}
-            className="px-2 py-1 rounded bg-slate-100 dark:bg-neutral-900 hover:bg-blue-50 hover:text-blue-600 transition-colors"
+            className="px-2 py-1 rounded bg-slate-100 dark:bg-neutral-900 hover:bg-red-50 hover:text-red-700 transition-colors"
           >
             + YouTube
           </button>
           <button
             type="button"
             onClick={() => appendBlock('code')}
-            className="px-2 py-1 rounded bg-slate-100 dark:bg-neutral-900 hover:bg-blue-50 hover:text-blue-600 transition-colors"
+            className="px-2 py-1 rounded bg-slate-100 dark:bg-neutral-900 hover:bg-red-50 hover:text-red-700 transition-colors"
           >
             + Code
           </button>
@@ -264,13 +245,13 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
             return (
               <div
                 key={block.id}
-                className="group relative rounded-xl border border-slate-200 dark:border-neutral-900 bg-white dark:bg-black/90 shadow-2xs transition-all hover:border-blue-400/80 dark:hover:border-red-700/60 p-4"
+                className="group relative rounded-xl border border-slate-200 dark:border-neutral-900 bg-white dark:bg-black/90 shadow-2xs transition-all hover:border-red-400/80 dark:hover:border-red-700/60 p-4"
               >
                 {/* Block Header & Action Controls */}
                 <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-100 dark:border-neutral-900/80 text-xs">
                   {/* Left: Block Type Indicator */}
                   <div className="flex items-center gap-2">
-                    <span className="w-5 h-5 rounded-md bg-blue-50 dark:bg-red-950/60 text-blue-600 dark:text-red-400 flex items-center justify-center font-bold text-[10px]">
+                    <span className="w-5 h-5 rounded-md bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-400 flex items-center justify-center font-bold text-[10px]">
                       {index + 1}
                     </span>
 
@@ -293,7 +274,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                             }
                             className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
                               (block as HeadingBlockData).level === lvl
-                                ? 'bg-white dark:bg-black text-blue-600 shadow-2xs'
+                                ? 'bg-white dark:bg-black text-red-600 shadow-2xs'
                                 : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                             }`}
                           >
@@ -315,7 +296,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                           }
                           className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer flex items-center gap-1 ${
                             !(block as ListBlockData).ordered
-                              ? 'bg-white dark:bg-black text-blue-600 shadow-2xs'
+                              ? 'bg-white dark:bg-black text-red-600 shadow-2xs'
                               : 'text-slate-500 hover:text-slate-900'
                           }`}
                         >
@@ -331,7 +312,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                           }
                           className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer flex items-center gap-1 ${
                             (block as ListBlockData).ordered
-                              ? 'bg-white dark:bg-black text-blue-600 shadow-2xs'
+                              ? 'bg-white dark:bg-black text-red-600 shadow-2xs'
                               : 'text-slate-500 hover:text-slate-900'
                           }`}
                         >
@@ -343,43 +324,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
 
                   {/* Right: Actions (Move, Duplicate, Delete) */}
                   <div className="flex items-center gap-1">
-                    {/* Inline Formatting buttons for text blocks */}
-                    {(block.type === 'paragraph' || block.type === 'quote' || block.type === 'heading') && (
-                      <div className="hidden sm:flex items-center gap-1 mr-2 pr-2 border-r border-slate-200 dark:border-neutral-900">
-                        <button
-                          type="button"
-                          onClick={() => applyInlineFormatting(block.id, '**', '**')}
-                          className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                          title="Bold (**text**)"
-                        >
-                          <Bold className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => applyInlineFormatting(block.id, '*', '*')}
-                          className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                          title="Italic (*text*)"
-                        >
-                          <Italic className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => applyInlineFormatting(block.id, '[Link text](https://example.com)')}
-                          className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                          title="Add Link [text](url)"
-                        >
-                          <LinkIcon className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => applyInlineFormatting(block.id, '`', '`')}
-                          className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                          title="Inline Code (`code`)"
-                        >
-                          <Code className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    )}
+                    
 
                     <button
                       type="button"
@@ -426,17 +371,12 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                 {/* 1. Paragraph */}
                 {block.type === 'paragraph' && (
                   <div>
-                    <textarea
-                      rows={3}
+                    <RichTextField
+                      ariaLabel="Paragraph text"
+                      rows={4}
                       value={(block as ParagraphBlockData).text}
-                      onChange={(e) =>
-                        updateBlock(block.id, (b) => ({
-                          ...b,
-                          text: e.target.value,
-                        }))
-                      }
-                      placeholder="Write your article paragraph... (supports **bold**, *italic*, [links](url), `inline code`)"
-                      className="w-full px-3 py-2 text-xs sm:text-sm rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50/50 dark:bg-neutral-900/60 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      onChange={(text) => updateBlock(block.id, (b) => ({ ...b, text }))}
+                      placeholder="Write your paragraph. Select words and use the toolbar to format them."
                     />
                   </div>
                 )}
@@ -444,17 +384,14 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                 {/* 2. Heading */}
                 {block.type === 'heading' && (
                   <div>
-                    <input
-                      type="text"
+                    <RichTextField
+                      singleLine
+                      compact
+                      ariaLabel="Heading text"
                       value={(block as HeadingBlockData).text}
-                      onChange={(e) =>
-                        updateBlock(block.id, (b) => ({
-                          ...b,
-                          text: e.target.value,
-                        }))
-                      }
-                      placeholder={`Section Heading Level ${(block as HeadingBlockData).level}...`}
-                      className="w-full px-3 py-2 text-sm font-bold rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50/50 dark:bg-neutral-900/60 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      onChange={(text) => updateBlock(block.id, (b) => ({ ...b, text }))}
+                      placeholder={`Section heading (H${(block as HeadingBlockData).level})`}
+                      textClassName="font-bold text-base"
                     />
                   </div>
                 )}
@@ -480,7 +417,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                           />
 
                           {/* Direct upload */}
-                          <label className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 bg-blue-50 hover:bg-blue-100 dark:bg-red-950/60/60 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-red-900 rounded-lg text-xs font-semibold cursor-pointer transition-colors shadow-2xs">
+                          <label className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 bg-red-50 hover:bg-red-100 dark:bg-red-950/60 dark:hover:bg-red-900/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-900 rounded-lg text-xs font-semibold cursor-pointer transition-colors shadow-2xs">
                             <Upload className="w-3.5 h-3.5" />
                             <span>
                               {uploadingBlockId === block.id ? 'Uploading...' : 'Upload'}
@@ -550,7 +487,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                             </div>
                           )}
                           {isCloudinaryUrl((block as ImageBlockData).url) && (
-                            <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-blue-600 text-white text-[9px] font-bold">
+                            <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-bold">
                               Cloudinary
                             </span>
                           )}
@@ -570,7 +507,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                                     alt: sm.name,
                                   }))
                                 }
-                                className="text-[10px] text-blue-600 dark:text-red-400 hover:underline cursor-pointer"
+                                className="text-[10px] text-red-600 dark:text-red-400 hover:underline cursor-pointer"
                               >
                                 {sm.name.split(' ')[0]}
                               </button>
@@ -604,7 +541,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                               }));
                             }}
                             placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/..."
-                            className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500/20"
+                            className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-red-500/20"
                           />
                         </div>
 
@@ -702,7 +639,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                         }))
                       }
                       placeholder="// Enter your source code here..."
-                      className="w-full px-3 py-2 text-xs font-mono leading-relaxed rounded-lg border border-slate-800 bg-slate-950 text-emerald-400 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                      className="w-full px-3 py-2 text-xs font-mono leading-relaxed rounded-lg border border-slate-800 bg-slate-950 text-emerald-400 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-red-500/20"
                     />
                   </div>
                 )}
@@ -710,17 +647,14 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                 {/* 6. Quote Block */}
                 {block.type === 'quote' && (
                   <div className="space-y-2">
-                    <textarea
+                    <RichTextField
+                      compact
+                      ariaLabel="Quote text"
                       rows={2}
                       value={(block as QuoteBlockData).text}
-                      onChange={(e) =>
-                        updateBlock(block.id, (b) => ({
-                          ...b,
-                          text: e.target.value,
-                        }))
-                      }
-                      placeholder="Enter notable quote or key takeaway statement..."
-                      className="w-full px-3 py-2 text-xs sm:text-sm italic rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50/50 dark:bg-neutral-900/60 text-slate-900 dark:text-white"
+                      onChange={(text) => updateBlock(block.id, (b) => ({ ...b, text }))}
+                      placeholder="A notable quote or key takeaway..."
+                      textClassName="italic"
                     />
                     <input
                       type="text"
@@ -786,7 +720,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                           items: [...(b as ListBlockData).items, ''],
                         }));
                       }}
-                      className="mt-1 text-xs text-blue-600 dark:text-red-400 font-semibold hover:underline flex items-center gap-1 cursor-pointer"
+                      className="mt-1 text-xs text-red-600 dark:text-red-400 font-semibold hover:underline flex items-center gap-1 cursor-pointer"
                     >
                       <Plus className="w-3 h-3" /> Add item
                     </button>
@@ -800,35 +734,35 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                     <button
                       type="button"
                       onClick={() => insertBlockAt(index + 1, 'paragraph')}
-                      className="px-1.5 py-0.5 hover:text-blue-600 rounded"
+                      className="px-1.5 py-0.5 hover:text-red-600 rounded"
                     >
                       Text
                     </button>
                     <button
                       type="button"
                       onClick={() => insertBlockAt(index + 1, 'heading')}
-                      className="px-1.5 py-0.5 hover:text-blue-600 rounded"
+                      className="px-1.5 py-0.5 hover:text-red-600 rounded"
                     >
                       Heading
                     </button>
                     <button
                       type="button"
                       onClick={() => insertBlockAt(index + 1, 'image')}
-                      className="px-1.5 py-0.5 hover:text-blue-600 rounded"
+                      className="px-1.5 py-0.5 hover:text-red-600 rounded"
                     >
                       Image
                     </button>
                     <button
                       type="button"
                       onClick={() => insertBlockAt(index + 1, 'youtube')}
-                      className="px-1.5 py-0.5 hover:text-blue-600 rounded"
+                      className="px-1.5 py-0.5 hover:text-red-600 rounded"
                     >
                       YouTube
                     </button>
                     <button
                       type="button"
                       onClick={() => insertBlockAt(index + 1, 'code')}
-                      className="px-1.5 py-0.5 hover:text-blue-600 rounded"
+                      className="px-1.5 py-0.5 hover:text-red-600 rounded"
                     >
                       Code
                     </button>
@@ -844,7 +778,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
             <button
               type="button"
               onClick={() => appendBlock('paragraph')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-200 text-xs font-semibold hover:border-blue-500 hover:text-blue-600 transition-colors shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-200 text-xs font-semibold hover:border-red-500 hover:text-red-700 transition-colors shadow-2xs cursor-pointer"
             >
               <Type className="w-3.5 h-3.5" />
               <span>Paragraph</span>
@@ -853,7 +787,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
             <button
               type="button"
               onClick={() => appendBlock('heading')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-200 text-xs font-semibold hover:border-blue-500 hover:text-blue-600 transition-colors shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-200 text-xs font-semibold hover:border-red-500 hover:text-red-700 transition-colors shadow-2xs cursor-pointer"
             >
               <Heading2 className="w-3.5 h-3.5" />
               <span>Heading</span>
@@ -862,16 +796,16 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
             <button
               type="button"
               onClick={() => appendBlock('image')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-200 text-xs font-semibold hover:border-blue-500 hover:text-blue-600 transition-colors shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-200 text-xs font-semibold hover:border-red-500 hover:text-red-700 transition-colors shadow-2xs cursor-pointer"
             >
-              <ImageIcon className="w-3.5 h-3.5 text-blue-600" />
+              <ImageIcon className="w-3.5 h-3.5 text-red-600" />
               <span>Image</span>
             </button>
 
             <button
               type="button"
               onClick={() => appendBlock('youtube')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-200 text-xs font-semibold hover:border-blue-500 hover:text-blue-600 transition-colors shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-200 text-xs font-semibold hover:border-red-500 hover:text-red-700 transition-colors shadow-2xs cursor-pointer"
             >
               <Youtube className="w-3.5 h-3.5 text-red-600" />
               <span>YouTube Video</span>
@@ -880,7 +814,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
             <button
               type="button"
               onClick={() => appendBlock('code')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-200 text-xs font-semibold hover:border-blue-500 hover:text-blue-600 transition-colors shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-200 text-xs font-semibold hover:border-red-500 hover:text-red-700 transition-colors shadow-2xs cursor-pointer"
             >
               <Code className="w-3.5 h-3.5" />
               <span>Code Block</span>
@@ -889,7 +823,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
             <button
               type="button"
               onClick={() => appendBlock('quote')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-200 text-xs font-semibold hover:border-blue-500 hover:text-blue-600 transition-colors shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-200 text-xs font-semibold hover:border-red-500 hover:text-red-700 transition-colors shadow-2xs cursor-pointer"
             >
               <Quote className="w-3.5 h-3.5" />
               <span>Quote</span>
@@ -898,7 +832,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
             <button
               type="button"
               onClick={() => appendBlock('list')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-200 text-xs font-semibold hover:border-blue-500 hover:text-blue-600 transition-colors shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-200 text-xs font-semibold hover:border-red-500 hover:text-red-700 transition-colors shadow-2xs cursor-pointer"
             >
               <List className="w-3.5 h-3.5" />
               <span>List</span>

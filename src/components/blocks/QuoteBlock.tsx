@@ -17,7 +17,7 @@ export const QuoteBlock: React.FC<QuoteBlockProps> = ({ block }) => {
       <div className="flex gap-3">
         <Quote className="w-5 h-5 text-red-600 dark:text-red-500 shrink-0 opacity-80 mt-1" />
         <div className="space-y-2 flex-1 min-w-0">
-          <blockquote className="text-[18px] sm:text-[20px] font-medium italic leading-[1.6]">
+          <blockquote className="text-[17px] sm:text-[18px] font-normal italic leading-[1.65]">
             <InlineText text={block.text} />
           </blockquote>
           {block.author && block.author.trim() && (

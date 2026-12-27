@@ -1,3 +1,5 @@
+import { AUTHOR_PROFILE, getSameAsLinks } from '../../src/config/author.js';
+import { stripInlineFormatting } from '../../src/utils/inlineFormat.js';
 import { relationalDb } from '../db/database.js';
 import { getPublishedArticleBySlug, getAllPublishedArticles } from '../services/firestoreRest.js';
 
@@ -29,7 +31,7 @@ export function escapeXml(str: string): string {
 
 export function stripMarkdown(text: string): string {
   if (!text) return '';
-  return text
+  return stripInlineFormatting(text)
     .replace(/```[\s\S]*?```/g, '')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/!\[.*?\]\(.*?\)/g, '')
@@ -42,7 +44,7 @@ export function stripMarkdown(text: string): string {
 
 export function getAbsoluteImageUrl(imagePath?: string): string {
   const baseUrl = getServerBaseUrl();
-  const defaultImage = `${baseUrl}/kakes_david.jpeg`;
+  const defaultImage = `${baseUrl}/og-default.jpg`;
 
   if (!imagePath || imagePath.trim().length === 0) {
     return defaultImage;
@@ -70,22 +72,80 @@ export function getSocialImage(imagePath?: string): { url: string; width?: numbe
   return { url };
 }
 
-function markdownToPlainParagraphs(md: string): string[] {
-  return md
-    .replace(/```[\s\S]*?```/g, '')
-    .split(/\n{2,}/)
-    .map((p) => stripMarkdown(p))
-    .filter((p) => p.length > 0)
-    .slice(0, 60);
+
+/** Crawler-readable HTML that keeps the article's real structure (headings, lists, quotes). */
+function blocksToHtml(blocks: any[]): string {
+  const out: string[] = [];
+  for (const b of (blocks || []).slice(0, 120)) {
+    const raw = b?.text || b?.content || b?.data?.text || '';
+    const text = typeof raw === 'string' ? stripMarkdown(raw.replace(/<[^>]+>/g, '')) : '';
+    switch (b?.type) {
+      case 'heading': {
+        if (!text) break;
+        const tag = Number(b.level) >= 3 ? 'h3' : 'h2';
+        out.push(`<${tag}>${escapeXml(text)}</${tag}>`);
+        break;
+      }
+      case 'list': {
+        const items = (Array.isArray(b.items) ? b.items : []).map((i: string) => stripMarkdown(String(i))).filter(Boolean);
+        if (items.length) {
+          const tag = b.ordered ? 'ol' : 'ul';
+          out.push(`<${tag}>${items.map((i: string) => `<li>${escapeXml(i)}</li>`).join('')}</${tag}>`);
+        }
+        break;
+      }
+      case 'quote':
+        if (text) out.push(`<blockquote><p>${escapeXml(text)}</p></blockquote>`);
+        break;
+      case 'image':
+        if (b.url) out.push(`<figure><img src="${escapeXml(b.url)}" alt="${escapeXml(b.alt || b.caption || '')}" loading="lazy" />${b.caption ? `<figcaption>${escapeXml(stripMarkdown(b.caption))}</figcaption>` : ''}</figure>`);
+        break;
+      case 'code':
+        if (b.code) out.push(`<pre><code>${escapeXml(String(b.code).slice(0, 4000))}</code></pre>`);
+        break;
+      default:
+        if (text) out.push(`<p>${escapeXml(text)}</p>`);
+    }
+  }
+  return out.join('');
 }
 
-function blocksToText(blocks: any[]): string[] {
-  const out: string[] = [];
-  for (const b of blocks || []) {
-    const t = b?.text || b?.content || b?.data?.text || (Array.isArray(b?.items) ? b.items.join('. ') : '');
-    if (typeof t === 'string' && t.trim()) out.push(stripMarkdown(t.replace(/<[^>]+>/g, '')));
+function markdownToHtml(md: string): string {
+  return md
+    .split(/\n{2,}/)
+    .slice(0, 120)
+    .map((chunk) => {
+      const c = chunk.trim();
+      const h = c.match(/^(#{1,6})\s+(.*)$/);
+      if (h) {
+        const tag = h[1].length >= 3 ? 'h3' : 'h2';
+        return `<${tag}>${escapeXml(stripMarkdown(h[2]))}</${tag}>`;
+      }
+      if (c.startsWith('```')) return `<pre><code>${escapeXml(c.replace(/```\w*\n?/g, '').slice(0, 4000))}</code></pre>`;
+      const t = stripMarkdown(c);
+      return t ? `<p>${escapeXml(t)}</p>` : '';
+    })
+    .join('');
+}
+
+function articleLinksHtml(list: any[], heading: string): string {
+  if (!list.length) return '';
+  return `<section><h2>${escapeXml(heading)}</h2><ul>${list
+    .map((a) => `<li><a href="/blog/${encodeURIComponent(a.slug)}">${escapeXml(a.title || a.slug)}</a></li>`)
+    .join('')}</ul></section>`;
+}
+
+async function getPublishedForCrawler(): Promise<any[]> {
+  const map = new Map<string, any>();
+  for (const a of relationalDb.getArticles({ status: 'published' }).articles as any[]) map.set(a.slug, a);
+  try {
+    for (const a of await getAllPublishedArticles()) if (a?.slug) map.set(a.slug, a);
+  } catch {
+    /* local list only */
   }
-  return out.slice(0, 60);
+  return [...map.values()].sort(
+    (a, b) => new Date(b.published_at || b.created_at || 0).getTime() - new Date(a.published_at || a.created_at || 0).getTime()
+  );
 }
 
 export async function getSitemapArticles(): Promise<{ slug: string; lastmod: string; category_slug?: string }[]> {
@@ -126,7 +186,7 @@ export async function renderPageSeo(
     'CodeWithKakes is a technology publication covering AI, software development, cybersecurity, cloud, developer tools, tutorials, and practical technology resources.';
   let type = 'website';
   let robots = 'index, follow';
-  let imageUrl = getAbsoluteImageUrl(process.env.DEFAULT_SHARE_IMAGE || '/hero_openai_laptop_1791327071378.jpg');
+  let imageUrl = getAbsoluteImageUrl(process.env.DEFAULT_SHARE_IMAGE || '/og-default.jpg');
   let imageWidth: number | undefined;
   let imageHeight: number | undefined;
   let articleMetaHtml = '';
@@ -182,10 +242,21 @@ export async function renderPageSeo(
         ].join('\n    ');
 
         // Crawler-readable article body (React replaces it when the app loads)
-        const paragraphs = article.blocks?.length ? blocksToText(article.blocks) : markdownToPlainParagraphs(article.content || '');
-        bodyHtml = `<article><h1>${escapeXml(article.title)}</h1>${
-          article.excerpt ? `<p>${escapeXml(article.excerpt)}</p>` : ''
-        }${paragraphs.map((p: string) => `<p>${escapeXml(p)}</p>`).join('')}</article>`;
+        const bodyContent = article.blocks?.length ? blocksToHtml(article.blocks) : markdownToHtml(article.content || '');
+        const all = await getPublishedForCrawler();
+        const catSlug = article.category?.slug || (article.category_id || '').replace(/^cat-/, '');
+        const related = all
+          .filter((a) => a.slug !== article.slug && (a.category?.slug || (a.category_id || '').replace(/^cat-/, '')) === catSlug)
+          .slice(0, 4);
+        const more = related.length ? related : all.filter((a) => a.slug !== article.slug).slice(0, 4);
+        bodyHtml = `<article><h1>${escapeXml(article.title)}</h1><p>By <a href="/about" rel="author">${escapeXml(
+          AUTHOR_PROFILE.name
+        )}</a>, ${escapeXml(AUTHOR_PROFILE.jobTitle)}${
+          article.category?.name ? ` · <a href="/category/${escapeXml(catSlug)}">${escapeXml(article.category.name)}</a>` : ''
+        }</p>${article.excerpt ? `<p>${escapeXml(stripMarkdown(article.excerpt))}</p>` : ''}${bodyContent}</article>${articleLinksHtml(
+          more,
+          'Related articles'
+        )}`;
 
         // Build Article JSON-LD
         const articleSchema: any = {
@@ -198,8 +269,10 @@ export async function renderPageSeo(
           dateModified: article.updated_at || article.published_at || article.created_at,
           author: {
             '@type': 'Person',
-            name: article.author?.name || 'Kakes David',
-            jobTitle: article.author?.role || 'Software Architect & Tech Writer',
+            name: AUTHOR_PROFILE.name,
+            jobTitle: AUTHOR_PROFILE.jobTitle,
+            url: `${baseUrl}/about`,
+            sameAs: getSameAsLinks(),
             image: getAbsoluteImageUrl(article.author?.avatar),
           },
           publisher: {
@@ -208,7 +281,7 @@ export async function renderPageSeo(
             url: `${baseUrl}/`,
             logo: {
               '@type': 'ImageObject',
-              url: `${baseUrl}/kakes_david.jpeg`,
+              url: `${baseUrl}/logo.png`,
             },
           },
           mainEntityOfPage: {
@@ -282,6 +355,41 @@ export async function renderPageSeo(
       robots = 'noindex, nofollow';
     }
   }
+  // 3a. About / author page
+  else if (/^\/(about|author)(\/kakes-david)?\/?$/.test(cleanPath)) {
+    title = `About ${AUTHOR_PROFILE.name} — ${AUTHOR_PROFILE.jobTitle} | CodeWithKakes`;
+    description = `${AUTHOR_PROFILE.name} is a ${AUTHOR_PROFILE.jobTitle.toLowerCase()} in ${AUTHOR_PROFILE.location} and the writer behind CodeWithKakes. ${AUTHOR_PROFILE.shortBio}`;
+    canonicalUrl = `${baseUrl}/about`;
+    type = 'profile';
+    imageUrl = getAbsoluteImageUrl(AUTHOR_PROFILE.avatar);
+    imageAlt = `Portrait of ${AUTHOR_PROFILE.name}`;
+    const person = {
+      '@type': 'Person',
+      '@id': `${baseUrl}/about#person`,
+      name: AUTHOR_PROFILE.name,
+      jobTitle: AUTHOR_PROFILE.jobTitle,
+      url: `${baseUrl}/about`,
+      image: getAbsoluteImageUrl(AUTHOR_PROFILE.avatar),
+      email: `mailto:${AUTHOR_PROFILE.email}`,
+      homeLocation: { '@type': 'Place', name: AUTHOR_PROFILE.location },
+      knowsAbout: [...AUTHOR_PROFILE.skills],
+      knowsLanguage: [...AUTHOR_PROFILE.languages],
+      sameAs: getSameAsLinks(),
+    };
+    jsonLdHtml = `<script type="application/ld+json">${JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'ProfilePage',
+      url: `${baseUrl}/about`,
+      name: title,
+      mainEntity: person,
+    })}</script>`;
+    const latest = (await getPublishedForCrawler()).slice(0, 6);
+    bodyHtml = `<main><h1>${escapeXml(AUTHOR_PROFILE.name)}</h1><p>${escapeXml(AUTHOR_PROFILE.jobTitle)} · ${escapeXml(
+      AUTHOR_PROFILE.location
+    )}</p>${AUTHOR_PROFILE.bio.map((p) => `<p>${escapeXml(p)}</p>`).join('')}<ul>${getSameAsLinks()
+      .map((u) => `<li><a href="${escapeXml(u)}" rel="me">${escapeXml(u)}</a></li>`)
+      .join('')}</ul>${articleLinksHtml(latest, 'Latest writing')}</main>`;
+  }
   // 3. Search Page: /search
   else if (cleanPath.startsWith('/search')) {
     title = 'Search | CodeWithKakes';
@@ -297,6 +405,15 @@ export async function renderPageSeo(
     robots = 'noindex, nofollow';
   }
 
+  // Homepage: give crawlers real links to every recent article
+  if (cleanPath === '/' && !bodyHtml) {
+    const latest = (await getPublishedForCrawler()).slice(0, 20);
+    bodyHtml = `<main><h1>CodeWithKakes — AI, Technology &amp; Developer Resources</h1><p>${escapeXml(description)}</p>${articleLinksHtml(
+      latest,
+      'Latest articles'
+    )}<p><a href="/about">About ${escapeXml(AUTHOR_PROFILE.name)}</a></p></main>`;
+  }
+
   // Generic JSON-LD for non-article pages
   if (!jsonLdHtml) {
     const siteSchema = {
@@ -310,7 +427,7 @@ export async function renderPageSeo(
         name: 'CodeWithKakes',
         logo: {
           '@type': 'ImageObject',
-          url: `${baseUrl}/kakes_david.jpeg`,
+          url: `${baseUrl}/logo.png`,
         },
       },
       potentialAction: {

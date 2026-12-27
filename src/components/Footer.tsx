@@ -1,3 +1,5 @@
+import { SocialIcons } from './common/SocialIcons';
+import { AUTHOR_PROFILE } from '../config/author';
 import React from 'react';
 import { Category } from '../types/blog';
 
@@ -29,11 +31,16 @@ export const Footer: React.FC<FooterProps> = ({
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-neutral-400 max-w-sm leading-relaxed">
-              In-depth engineering tutorials, developer tools, and insights on AI and cybersecurity. Built by engineers, for engineers.
+              Practical guides on AI, web development, cloud, cybersecurity and developer tools — written to be useful the day you read them.
             </p>
-            <div className="text-xs text-slate-400 dark:text-neutral-500 font-medium pt-1">
-              Build · Learn · Grow
-            </div>
+            <p className="text-xs text-slate-500 dark:text-neutral-400 max-w-sm leading-relaxed">
+              Written by{' '}
+              <button onClick={() => onNavigate('/about')} className="font-semibold text-slate-800 dark:text-neutral-200 hover:text-red-600 dark:hover:text-red-400 cursor-pointer">
+                {AUTHOR_PROFILE.name}
+              </button>
+              , {AUTHOR_PROFILE.jobTitle.toLowerCase()}.
+            </p>
+            <SocialIcons size="md" className="pt-1" />
           </div>
 
           {/* Data-Driven Categories */}
@@ -61,7 +68,7 @@ export const Footer: React.FC<FooterProps> = ({
               Newsletter
             </h4>
             <p className="text-xs text-slate-500 dark:text-neutral-400 mb-3 leading-relaxed">
-              Get our curated technical dispatches right in your inbox every week.
+              New guides and tools, straight to your inbox. No spam.
             </p>
             <button
               onClick={onOpenSubscribe}
@@ -75,13 +82,14 @@ export const Footer: React.FC<FooterProps> = ({
         {/* Bottom Bar */}
         <div className="pt-8 border-t border-slate-200/60 dark:border-neutral-900 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-neutral-400">
           <div>
-            © 2026 CodeWithKakes. All rights reserved.
+            © {new Date().getFullYear()} CodeWithKakes. All rights reserved.
           </div>
           <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-5 gap-y-2">
             <button onClick={() => onNavigate('/')} className="hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer">Home</button>
+            <button onClick={() => onNavigate('/about')} className="hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer">About</button>
+            <a href={`mailto:${AUTHOR_PROFILE.email}`} className="hover:text-red-600 dark:hover:text-red-400 transition-colors">Contact</a>
             <button onClick={onOpenCookieSettings} className="hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer">Cookie Settings</button>
             <a href="/sitemap.xml" target="_blank" className="hover:text-red-600 dark:hover:text-red-400 transition-colors">Sitemap</a>
-            <a href="/robots.txt" target="_blank" className="hover:text-red-600 dark:hover:text-red-400 transition-colors">Robots.txt</a>
           </div>
         </div>
       </div>

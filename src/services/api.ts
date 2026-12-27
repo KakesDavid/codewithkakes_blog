@@ -33,7 +33,6 @@ import {
   getCategoriesFromFirestore,
   saveArticleToFirestore,
   deleteArticleFromFirestore,
-  recordArticleViewInFirestore,
   recordPageViewInFirestore,
   getAnalyticsStatsFromFirestore,
   subscribeNewsletterToFirestore,
@@ -131,9 +130,24 @@ export const api = {
 
   async recordArticleView(slug: string): Promise<number> {
     try {
-      return await recordArticleViewInFirestore(slug);
+      const res = await fetch(`/api/articles/${encodeURIComponent(slug)}/view`, { method: 'POST' });
+      if (!res.ok) return 0;
+      const data = await res.json();
+      return Number(data.views) || 0;
     } catch {
       return 0;
+    }
+  },
+
+  /** Top articles by real reader views over the last 7 days (server-ranked). */
+  async getTrendingArticles(limit = 5): Promise<{ slug: string; trending_views: number; views: number }[]> {
+    try {
+      const res = await fetch(`/api/articles/trending?limit=${limit}`);
+      if (!res.ok) return [];
+      const data = await res.json();
+      return Array.isArray(data.data) ? data.data : [];
+    } catch {
+      return [];
     }
   },
 

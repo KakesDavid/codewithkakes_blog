@@ -18,10 +18,14 @@ import { ArticleDetailView } from './components/ArticleDetailView';
 import { ArticleListView } from './components/ArticleListView';
 import { SubscribeModal } from './components/SubscribeModal';
 import { AdminLogin } from './components/AdminLogin';
-import { AdminDashboard } from './components/AdminDashboard';
+const AdminDashboard = React.lazy(() =>
+  import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
+);
 import { Footer } from './components/Footer';
 import { NewsletterBanner } from './components/NewsletterBanner';
 import { SEO } from './components/SEO';
+import { AboutPage } from './components/AboutPage';
+import { AUTHOR_PROFILE } from './config/author';
 import { useRouter } from './router/useRouter';
 import { api } from './services/api';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -248,22 +252,33 @@ export default function App() {
     return articles.filter((a) => a.id !== featuredArticle.id).slice(0, 4);
   }, [articles, featuredArticle]);
 
-  // Phase 8: Trending articles prioritized by recency (new ones first) then views
+  // Trending: ranked on the server by real reader views over the last 7 days.
+  // Until that loads (or if it fails) fall back to all-time views — never to "newest first".
+  const [trendingSlugs, setTrendingSlugs] = useState<string[] | null>(null);
+  useEffect(() => {
+    let active = true;
+    api.getTrendingArticles(5).then((list) => {
+      if (active && list.length) setTrendingSlugs(list.map((a) => a.slug));
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const trendingArticles = useMemo(() => {
-    return [...articles].sort((a, b) => {
-      // Normalize dates for comparison (default to epoch for missing dates)
-      const dateA = new Date(a.published_at || a.created_at || 0).getTime();
-      const dateB = new Date(b.published_at || b.created_at || 0).getTime();
-      
-      // If dates are different (even by seconds), newest one wins
-      if (dateB !== dateA) {
-        return dateB - dateA;
-      }
-      
-      // Secondary sort by views if dates are identical
-      return (b.views || 0) - (a.views || 0);
-    }).slice(0, 5);
-  }, [articles]);
+    if (trendingSlugs) {
+      const bySlug = new Map(articles.map((a) => [a.slug, a]));
+      const ranked = trendingSlugs.map((slug) => bySlug.get(slug)).filter(Boolean) as Article[];
+      if (ranked.length) return ranked;
+    }
+    return [...articles]
+      .sort(
+        (a, b) =>
+          (b.views || 0) - (a.views || 0) ||
+          new Date(b.published_at || b.created_at || 0).getTime() - new Date(a.published_at || a.created_at || 0).getTime()
+      )
+      .slice(0, 5);
+  }, [articles, trendingSlugs]);
 
   // Active Category resolution for Category Page
   const currentCategorySlug = router.route === 'category' ? router.params.slug : undefined;
@@ -357,6 +372,16 @@ export default function App() {
       };
     }
 
+    if (router.route === 'about') {
+      return {
+        title: `About ${AUTHOR_PROFILE.name} — ${AUTHOR_PROFILE.jobTitle} | CodeWithKakes`,
+        description: `${AUTHOR_PROFILE.name} is a ${AUTHOR_PROFILE.jobTitle.toLowerCase()} in ${AUTHOR_PROFILE.location} and the writer behind CodeWithKakes. ${AUTHOR_PROFILE.shortBio}`,
+        canonicalUrl: '/about',
+        image: AUTHOR_PROFILE.avatar,
+        robots: 'index, follow',
+      };
+    }
+
     if (router.route === 'search') {
       return {
         title: 'Search | CodeWithKakes',
@@ -394,6 +419,7 @@ export default function App() {
         categories={visibleCategories}
         activeCategorySlug={currentCategorySlug}
         isHomeActive={router.route === 'home'}
+        isAboutActive={router.route === 'about'}
         onNavigate={router.navigate}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
@@ -427,7 +453,8 @@ export default function App() {
           {/* B. ADMIN DASHBOARD */}
           {router.route.startsWith('admin') && router.route !== 'admin-login' && (
             adminToken && adminUser ? (
-              <AdminDashboard
+              <React.Suspense fallback={<div className="py-24 text-center text-sm text-slate-500">Loading dashboard…</div>}>
+<AdminDashboard
                 onNavigate={router.navigate}
                 onLogout={handleAdminLogout}
                 currentUser={adminUser}
@@ -435,6 +462,7 @@ export default function App() {
                 onRefreshData={loadData}
                 token={adminToken}
               />
+</React.Suspense>
             ) : (
               <AdminLogin
                 onSuccess={(token, user) => {
@@ -447,8 +475,17 @@ export default function App() {
             )
           )}
 
+          {/* About / author page (single column) */}
+          {router.route === 'about' && (
+            <AboutPage
+              articles={articles}
+              onNavigate={router.navigate}
+              onOpenSubscribe={() => setIsSubscribeOpen(true)}
+            />
+          )}
+
           {/* C. PUBLIC PAGES (2-Column Layout Preserved 100%) */}
-          {!router.route.startsWith('admin') && (
+          {!router.route.startsWith('admin') && router.route !== 'about' && (
             dataError && articles.length === 0 && !loading ? (
               <div className="py-12">
                 <ErrorState

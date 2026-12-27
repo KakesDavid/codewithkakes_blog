@@ -1,3 +1,4 @@
+import { AUTHOR_PROFILE, getSameAsLinks } from '../config/author';
 import React, { useEffect } from 'react';
 import { Article, Category } from '../types/blog';
 import {
@@ -135,8 +136,10 @@ export const SEO: React.FC<SEOProps> = ({
         dateModified: article.updated_at || article.published_at || article.created_at,
         author: {
           '@type': 'Person',
-          name: article.author?.name || 'Kakes David',
-          jobTitle: article.author?.role || 'Software Architect & Tech Writer',
+          name: AUTHOR_PROFILE.name,
+          jobTitle: AUTHOR_PROFILE.jobTitle,
+          url: getCanonicalUrl('/about'),
+          sameAs: getSameAsLinks(),
           image: getAbsoluteImageUrl(article.author?.avatar),
         },
         publisher: {

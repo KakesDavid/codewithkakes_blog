@@ -5,10 +5,10 @@ export const DEFAULT_SEO_CONFIG = {
   siteTitle: 'CodeWithKakes — AI, Technology & Developer Resources',
   siteDescription:
     'CodeWithKakes is a technology publication covering AI, software development, cybersecurity, cloud, developer tools, tutorials, and practical technology resources.',
-  defaultImage: '/kakes_david.jpeg',
+  defaultImage: '/og-default.jpg',
   language: 'en',
   twitterCard: 'summary_large_image',
-  publisherLogo: '/kakes_david.jpeg',
+  publisherLogo: '/logo.png',
 };
 
 /**
