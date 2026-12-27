@@ -54,7 +54,7 @@ export const ArticleBlocksRenderer: React.FC<ArticleBlocksRendererProps> = ({ co
   }
 
   return (
-    <div className="article-content-flow text-slate-800 dark:text-neutral-300 text-[17px] sm:text-[18px] leading-[1.75] break-words max-w-[72ch] overflow-hidden [&>*:first-child]:mt-0">
+    <div className="article-content-flow text-slate-800 dark:text-neutral-300 text-[16px] sm:text-[17px] leading-[1.75] break-words max-w-[72ch] overflow-hidden [&>*:first-child]:mt-0">
       {resolvedBlocks.map((block, idx) => {
         const key = block.id ? `${block.id}-${idx}` : `blk-${block.type}-${idx}`;
         switch (block.type) {

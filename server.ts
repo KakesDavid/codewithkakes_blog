@@ -119,6 +119,11 @@ app.get('/sitemap.xml', async (_req, res) => {
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
+  <url>
+    <loc>${baseUrl}/about</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
 ${activeCategories
   .map(
     (cat) => `  <url>

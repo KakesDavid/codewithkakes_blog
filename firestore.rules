@@ -74,14 +74,9 @@ service cloud.firestore {
     match /articles/{articleId} {
       allow read: if (resource.data.status == 'published') || isAdmin();
       allow create: if isAdmin() && isValidId(articleId) && isValidArticle(incoming());
-      allow update: if isValidId(articleId) && (
-        (isAdmin() && isValidArticle(incoming())) ||
-        // Public increment views counter for published articles
-        (resource.data.status == 'published' &&
-         incoming().diff(existing()).affectedKeys().hasOnly(['views']) &&
-         incoming().views is number &&
-         incoming().views == existing().views + 1)
-      );
+      // View counts are written only by the server (Firebase Admin), so visitors
+      // can no longer inflate them from the browser.
+      allow update: if isValidId(articleId) && isAdmin() && isValidArticle(incoming());
       allow delete: if isAdmin() && isValidId(articleId);
     }
 

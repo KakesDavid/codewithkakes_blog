@@ -5,6 +5,7 @@ export type AppRoute =
   | 'article'
   | 'category'
   | 'search'
+  | 'about'
   | 'admin-login'
   | 'admin-dashboard'
   | 'admin-articles'
@@ -56,6 +57,11 @@ export function parseRoute(pathname: string, search: string): RouteMatch {
       params: {},
       searchParams,
     };
+  }
+
+  // Public About / author page: /about (also /author)
+  if (cleanPath === '/about' || cleanPath === '/author' || cleanPath === '/author/kakes-david') {
+    return { path: '/about', route: 'about', params: {}, searchParams };
   }
 
   // Dedicated Admin Routes (Protected Area)

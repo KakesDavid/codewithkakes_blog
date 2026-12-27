@@ -28,7 +28,7 @@ export interface CategoryInfo {
 export const AUTHOR_KAKES = {
   name: 'Kakes David',
   avatar: '/kakes_david.jpeg',
-  role: 'Software Architect & Tech Writer',
+  role: 'Software Engineer',
 };
 
 export const ARTICLES: Article[] = [

@@ -4,6 +4,8 @@ import { Article } from '../types/blog';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { recordArticleViewWithConsent } from '../services/analytics';
 import { AdSlot } from './AdSlot';
+import { AUTHOR_PROFILE } from '../config/author';
+import { SocialIcons } from './common/SocialIcons';
 
 interface ArticleDetailViewProps {
   article: Article;
@@ -96,12 +98,12 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({
           {article.category.name}
         </button>
 
-        <h1 className="text-[28px] sm:text-4xl lg:text-[44px] font-extrabold text-slate-900 dark:text-white tracking-tight leading-[1.15] text-balance">
+        <h1 className="text-[26px] sm:text-[32px] lg:text-[38px] font-bold text-slate-900 dark:text-white tracking-tight leading-[1.15] text-balance">
           {article.title}
         </h1>
 
         {article.excerpt && norm(article.excerpt) !== norm(article.title) && (
-          <p className="text-lg sm:text-xl text-slate-600 dark:text-neutral-400 leading-relaxed max-w-[65ch]">
+          <p className="text-[17px] sm:text-[19px] text-slate-600 dark:text-neutral-400 leading-relaxed max-w-[65ch]">
             {article.excerpt}
           </p>
         )}
@@ -118,10 +120,18 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({
               }}
             />
             <div>
-              <span className="font-semibold text-slate-900 dark:text-neutral-100 block">
-                {article.author.name}
-              </span>
-              <span className="text-xs text-slate-500 dark:text-neutral-500 block">{article.author.role}</span>
+              <a
+                href="/about"
+                rel="author"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/about');
+                }}
+                className="font-semibold text-slate-900 dark:text-neutral-100 block hover:text-red-600 dark:hover:text-red-400 transition-colors"
+              >
+                {article.author?.name || AUTHOR_PROFILE.name}
+              </a>
+              <span className="text-xs text-slate-500 dark:text-neutral-500 block">{AUTHOR_PROFILE.jobTitle}</span>
             </div>
           </div>
 
@@ -202,6 +212,34 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({
           })}
         </div>
       )}
+
+      {/* About the author */}
+      <aside aria-label="About the author" className="pt-6 border-t border-slate-100 dark:border-neutral-900 flex gap-4 items-start">
+        <img
+          src={AUTHOR_PROFILE.avatar}
+          alt={AUTHOR_PROFILE.name}
+          width={56}
+          height={56}
+          loading="lazy"
+          className="w-14 h-14 rounded-full object-cover shrink-0 ring-1 ring-slate-200 dark:ring-neutral-800"
+        />
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-500">Written by</p>
+          <a
+            href="/about"
+            rel="author"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('/about');
+            }}
+            className="mt-0.5 block text-[16px] font-bold text-slate-900 dark:text-white hover:text-red-600 dark:hover:text-red-400 transition-colors"
+          >
+            {AUTHOR_PROFILE.name}
+          </a>
+          <p className="mt-1 text-[14px] leading-relaxed text-slate-600 dark:text-neutral-400">{AUTHOR_PROFILE.shortBio}</p>
+          <SocialIcons className="mt-3" />
+        </div>
+      </aside>
 
       {/* Up Next / Related Articles */}
       {relatedArticles && Array.isArray(relatedArticles) && relatedArticles.length > 0 && (

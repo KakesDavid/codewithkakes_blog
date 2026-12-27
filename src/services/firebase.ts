@@ -189,9 +189,9 @@ export async function generateTechBrief(topic: string) {
     author_id: 'auth-kakes',
     author: {
       id: 'auth-kakes',
-      name: 'Kakes Dev',
+      name: 'Kakes David',
       avatar: '/kakes_david.jpeg',
-      role: 'Chief Editor',
+      role: 'Software Engineer',
     },
     tags: [
       { id: 'tag-ai', name: 'AI', slug: 'ai', created_at: '2026-01-01T00:00:00.000Z' },
@@ -237,9 +237,9 @@ Investing 30 minutes in mastering your tooling compounds across thousands of eng
     author_id: 'auth-kakes',
     author: {
       id: 'auth-kakes',
-      name: 'Kakes Dev',
+      name: 'Kakes David',
       avatar: '/kakes_david.jpeg',
-      role: 'Chief Editor',
+      role: 'Software Engineer',
     },
     tags: [
       { id: 'tag-devtools', name: 'DevTools', slug: 'devtools', created_at: '2026-01-01T00:00:00.000Z' },
@@ -285,7 +285,7 @@ export function verifySecurityToken(header: string | undefined): boolean {
     author_id: 'auth-kakes',
     author: {
       id: 'auth-kakes',
-      name: 'Kakes Dev',
+      name: 'Kakes David',
       avatar: '/kakes_david.jpeg',
       role: 'Security Architect',
     },
@@ -336,9 +336,9 @@ By appending \`f_auto,q_auto\`, Cloudinary selects the optimal image format (AVI
     author_id: 'auth-kakes',
     author: {
       id: 'auth-kakes',
-      name: 'Kakes Dev',
+      name: 'Kakes David',
       avatar: '/kakes_david.jpeg',
-      role: 'Chief Editor',
+      role: 'Software Engineer',
     },
     tags: [
       { id: 'tag-ai', name: 'AI', slug: 'ai', created_at: '2026-01-01T00:00:00.000Z' },
@@ -505,14 +505,15 @@ export async function saveArticleToFirestore(
     author_id: article.author_id || 'auth-kakes',
     author: article.author || {
       id: 'auth-kakes',
-      name: 'Kakes Dev',
+      name: 'Kakes David',
       avatar: '/kakes_david.jpeg',
-      role: 'Chief Editor',
+      role: 'Software Engineer',
     },
     tags: article.tags || [],
     status: article.status || 'draft',
     is_featured: Boolean(article.is_featured),
-    views: article.views || 0,
+    // Views are counted by the server; editing a post must never overwrite them
+    views: isNew ? 0 : undefined,
     read_time: resolvedReadTime,
     seo_title: article.seo_title || article.title || '',
     seo_description: article.seo_description || article.excerpt || '',
